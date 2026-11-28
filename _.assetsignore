@@ -1,0 +1,9 @@
+wrangler.jsonc
+.assetsignore
+.gitignore
+README.md
+*.sql
+*.ts
+*.toml
+node_modules
+.git
