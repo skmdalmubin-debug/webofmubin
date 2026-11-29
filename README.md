@@ -1,24 +1,26 @@
 # Al Mubin — Personal Universe
 
-Cinematic black-and-white personal site with an owner-only admin dashboard.
-Plain HTML/CSS/JS front end, Supabase back end, hosted on Cloudflare Workers.
+Cinematic personal site with an owner-only admin dashboard.
+Plain HTML/CSS/JS front end, Supabase back end (Postgres, Auth, Storage, Edge Functions), hosted on Cloudflare Workers.
 
 All files sit in the repository root (no folders):
 
 | File | Purpose |
 | --- | --- |
-| `index.html` | Public site |
-| `admin.html` | Owner dashboard (`/admin.html`) |
+| `index.html`, `site.css`, `site.js` | Public site |
+| `admin.html`, `admin.js` | Owner dashboard at `/admin.html` |
+| `config.js` | Supabase URL, **publishable** key, font list, editable-text list |
 | `wrangler.jsonc` | Cloudflare deploy config (serves this folder) |
-| `.assetsignore` | Keeps everything except the two HTML pages off the public web |
-| `20261128000001_universe_core_schema.sql`, `...02_am_i_admin_helper.sql`, `...03_tighten_anon_grants.sql` | Database schema, RLS, storage and hidden-room functions (already applied to the Supabase project; apply in this order on a new project) |
+| `.assetsignore` | Keeps everything except the site files off the public web |
+| `2026112800000X_*.sql` | Database schema, RLS, storage, hidden-room functions (apply 1 to 4 in order on a new project) |
 | `track-visit.ts` | Supabase Edge Function source (visit log + Discord notification) |
 | `supabase-config.toml` | Edge function setting (`verify_jwt = false`) |
 
 ## Notes
 
+- Never commit a service-role key. `config.js` holds only the publishable key.
+- The owner email that gets admin rights is set in the first SQL file (`private.claim_owner`).
+- Private sections are hidden by database policies, not only by the UI.
 - Visit tracking runs only after the visitor accepts the consent banner.
 - Set the Supabase secret `DISCORD_WEBHOOK_URL` to receive visit notifications in Discord.
-- The browser files contain only the Supabase project URL and publishable key. Never commit the service-role key.
-- The owner email that gets admin rights is set in the first SQL file (`private.claim_owner`).
-- UI ideas adapted from free MotionSites designs: Portfolio About, Stark Minimal Footer, Animated Cards.
+- UI ideas adapted from free MotionSites designs: Portfolio About, Stark Minimal Footer, Animated Cards, Wander Far.
