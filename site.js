@@ -16,16 +16,39 @@ const h = (t, p, ...k) => {
 const safe = u => /^https?:\/\//i.test(u || "") ? u : "";
 const pic = (u, alt = "", wrap) => { const s = safe(u); if (!s) return null; const i = h("img", { src: s, alt, loading: "lazy", decoding: "async" }); return wrap ? h("div", { class: wrap + " imgrv" }, i) : i; };
 const fd = (d, o = { year: "numeric", month: "short", day: "numeric" }) => d ? new Date(d).toLocaleDateString("en", { ...o, timeZone: "UTC" }) : "";
+const fdl = d => d ? new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
 const fdt = d => d ? new Date(d).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" }) : "";
+const fdFull = d => { const x = new Date(d); return x.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + " at " + x.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).toLowerCase(); };
+const readMin = t => Math.max(1, Math.ceil(String(t || "").trim().split(/\s+/).filter(Boolean).length / 200));
+const enc = encodeURIComponent;
 const paras = t => String(t || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => h("p", null, p));
 const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
 const J = a => Array.isArray(a) ? a : [];
-const S = { sections: [], styles: {}, brand: {}, hero: {} };
+const S = { sections: [], styles: {}, brand: {}, hero: {}, contact: {}, guest: {}, ui: {}, footer: null };
 const sec = k => S.sections.find(s => s.key === k) || { key: k, label: k, blurb: "" };
 const vis = () => S.sections.filter(s => s.visible).sort((a, b) => a.sort_order - b.sort_order);
 const titleOf = k => (CFG.sections.find(s => s.key === k) || {}).title || k;
 const failBox = () => h("div", { class: "err" }, "Couldn’t load this part. ", h("br"), h("button", { onclick: () => route() }, "Try again"));
 const empty = t => h("p", { class: "empty" }, t);
+const cleanHref = u => { u = String(u || "").trim(); if (/^(#\/|https?:\/\/|mailto:|tel:)/i.test(u)) return u; if (/^[\w.-]+\.[a-z]{2,}/i.test(u)) return "https://" + u; return ""; };
+
+/* ---------- platform icons ---------- */
+const ICO = {
+  phone: ["#1f7a4d", '<path fill="#fff" d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>'],
+  email: ["#b23a3a", '<path fill="#fff" d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>'],
+  website: ["#2f3a42", '<circle cx="12" cy="12" r="9" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="#fff" stroke-width="1.6"/>'],
+  facebook: ["#1877f2", '<path fill="#fff" d="M13.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.6-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.7v3h2.6V21z"/>'],
+  instagram: ["#c13584", '<rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.1" fill="#fff"/>'],
+  linkedin: ["#0a66c2", '<rect x="3.5" y="9" width="3.4" height="11.5" fill="#fff"/><circle cx="5.2" cy="5.3" r="2" fill="#fff"/><path fill="#fff" d="M10 9h3.2v1.6c.6-1 1.8-1.9 3.6-1.9 3.4 0 4.2 2.2 4.2 5.2v6.6h-3.4v-5.8c0-1.4 0-3.1-1.9-3.1s-2.2 1.5-2.2 3v5.9H10z"/>'],
+  x: ["#111", '<path d="M5 4l14 16M19 4L5 20" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/>'],
+  youtube: ["#e62117", '<rect x="3" y="6.5" width="18" height="11" rx="3.2" fill="#fff"/><path d="M10.2 9.4v5.2l4.6-2.6z" fill="#e62117"/>'],
+  whatsapp: ["#25d366", '<path d="M12 3.5a8.5 8.5 0 00-7.3 12.9L3.5 20.5l4.2-1.1A8.5 8.5 0 1012 3.5z" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/><path fill="#fff" d="M9.2 8.4c.3-.3.7-.3.9.1l.7 1.5c.1.3 0 .5-.2.7l-.4.5c.6 1.2 1.6 2.1 2.8 2.7l.5-.5c.2-.2.5-.3.7-.1l1.5.7c.3.2.4.5.2.9-.4.9-1.4 1.3-2.4 1-2.6-.8-4.4-2.6-5.1-5.1-.2-.8.1-1.6.8-2.1z"/>'],
+  telegram: ["#229ed9", '<path fill="#fff" d="M4 11.6l15.5-6c.7-.3 1.3.2 1.1 1.2l-2.6 12.2c-.2.9-.7 1.1-1.5.7l-4-2.9-1.9 1.9c-.2.2-.4.4-.8.4l.3-4.1 7.4-6.7c.3-.3-.1-.4-.5-.2l-9.1 5.7-3.9-1.2c-.9-.3-.9-.9.2-1.3z"/>']
+};
+const iconEl = type => { const [bg, g] = ICO[type] || ICO.website; const d = h("span", { class: "ico", "aria-hidden": "true" }); d.innerHTML = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="24" fill="' + bg + '"/><g transform="translate(12 12)">' + g + '</g></svg>'; return d; };
+const linkHref = l => l.type === "phone" ? "tel:" + String(l.url || "").replace(/[^\d+]/g, "") : l.type === "email" ? "mailto:" + String(l.url || "").trim() : cleanHref(l.url);
+const platName = t => (CFG.socials.find(s => s[0] === t) || [t, t])[1];
+const socialLinks = (withText) => J(S.contact.links).filter(l => l.url).map(l => { const href = linkHref(l); if (!href) return null; return h("a", { class: "soc", href, target: /^https?:/.test(href) ? "_blank" : null, rel: "noopener", title: platName(l.type) }, iconEl(l.type), withText ? h("span", null, h("b", null, l.label || platName(l.type)), (l.type === "phone" || l.type === "email") && h("small", null, l.url)) : h("span", { class: "sr" }, l.label || platName(l.type))); }).filter(Boolean);
 
 /* ---------- sound ---------- */
 let snd = localStorage.getItem("snd") !== "0", ac;
@@ -45,18 +68,18 @@ function tone(f, d, g = .05, type = "sine", when = 0) {
   try { const a = ctx(), o = a.createOscillator(), v = a.createGain(), t0 = a.currentTime + when; o.type = type; o.frequency.value = f; v.gain.setValueAtTime(g, t0); v.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(v).connect(a.destination); o.start(t0); o.stop(t0 + d); } catch (e) {}
 }
 const SFX = {
-  flip() { noise(.36, { f: 1400, sweep: 2.6, q: .8, g: .24 }); noise(.14, { type: "highpass", f: 4200, g: .07, when: .2 }); },
-  open() { noise(.8, { type: "lowpass", f: 600, sweep: .4, g: .32 }); tone(70, .6, .09, "triangle"); },
-  scratch() { for (let i = 0; i < 6; i++) noise(.06, { type: "highpass", f: 3500, g: .09, when: i * .07 }); },
+  flip() { noise(.22, { type: "highpass", f: 2500, g: .12 }); noise(.5, { f: 1200, sweep: 3, q: .7, g: .26, when: .05 }); noise(.18, { type: "lowpass", f: 700, g: .16, when: .52 }); },
+  open() { noise(.9, { type: "lowpass", f: 650, sweep: .35, g: .34 }); tone(65, .7, .1, "triangle"); noise(.2, { type: "highpass", f: 3000, g: .08, when: .6 }); },
+  scratch() { for (let i = 0; i < 7; i++) noise(.06, { type: "highpass", f: 3500 + i * 150, g: .09, when: i * .07 }); },
   thud() { tone(55, .7, .14, "triangle"); tone(110, .4, .06, "sine", .05); },
   clank() { tone(180, .25, .06, "square"); tone(90, .5, .08, "triangle", .1); noise(.5, { type: "lowpass", f: 300, g: .2, when: .2 }); },
   wrong() { tone(110, .35, .07, "sawtooth"); },
-  ding() { tone(660, .5, .05); tone(990, .6, .03, "sine", .08); }
+  ding() { tone(660, .5, .05); tone(990, .6, .03, "sine", .08); },
+  tick() { tone(1200, .04, .02); }
 };
-const sndBtn = () => $("#snd");
-function setSnd() { sndBtn().textContent = snd ? "Sound on" : "Sound off"; sndBtn().setAttribute("aria-pressed", snd); }
+function setSnd() { const b = $("#snd"); if (!b) return; b.textContent = snd ? "Sound on" : "Sound off"; b.setAttribute("aria-pressed", String(snd)); }
 
-/* ---------- editable text styles (font / colour / size / position per device) ---------- */
+/* ---------- owner-editable text styles, image corners, fonts ---------- */
 function applyTE(root = document) {
   const d = dev();
   $$("[data-te]", root).forEach(el => {
@@ -71,19 +94,32 @@ function applyTE(root = document) {
 function loadFonts() {
   const used = new Set(); Object.values(S.styles).forEach(s => s && s.font && CFG.fonts.includes(s.font) && used.add(s.font));
   if (!used.size) return;
-  const fam = [...used].map(f => "family=" + encodeURIComponent(f).replace(/%20/g, "+")).join("&");
+  const fam = [...used].map(f => "family=" + enc(f).replace(/%20/g, "+")).join("&");
   document.head.append(h("link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?" + fam + "&display=swap" }));
 }
+function applyUI() {
+  const u = S.ui || {}, r = document.documentElement.style, n = (v, d) => (typeof v === "number" && v >= 0 && v <= 80) ? v : d;
+  r.setProperty("--r-img", n(u.r_img, 12) + "px"); r.setProperty("--r-card", n(u.r_card, 10) + "px"); r.setProperty("--r-about", n(u.r_about, 28) + "px");
+}
 
-/* ---------- reveal helpers ---------- */
+/* ---------- reveal + blur-in typography ---------- */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .12 });
-const reveal = r => $$(".rv,.imgrv", r).forEach(e => { if (!e.classList.contains("in")) io.observe(e); });
+const reveal = r => $$(".rv,.imgrv,.typo", r).forEach(e => { if (!e.classList.contains("in")) io.observe(e); });
+const TYPO = ".hs-head h2,.hs-head .blurb,h1.pt,.pghead .intro,.lead,.thead h1,.cohero h1,.cohero .tg,.cos h2,.coend h2,.tx p,.abtxt .pt";
+function typo(root = document) {
+  if (reduce) return;
+  $$(TYPO, root).forEach(el => {
+    if (el.dataset.ty || el.children.length || !el.textContent.trim() || el.textContent.length > 420) return;
+    el.dataset.ty = "1"; const text = el.textContent; el.setAttribute("aria-label", text); el.textContent = ""; el.classList.add("typo");
+    text.split(/(\s+)/).forEach((tok, i) => { if (!tok) return; if (/^\s+$/.test(tok)) { el.append(" "); return; } el.append(h("span", { class: "wd", "aria-hidden": "true", style: "--i:" + Math.min(i / 2, 28) }, tok)); });
+  });
+}
 function countUp(el, n) {
   if (reduce) { el.textContent = n; return; }
   const t0 = performance.now(); const f = t => { const p = Math.min(1, (t - t0) / 1200); el.textContent = Math.round(n * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f);
 }
-function charReveal(text) {
-  const el = h("p", { class: "bio cr" }), spans = [];
+function charReveal(text, key) {
+  const el = h("p", { class: "bio cr", "data-te": key || null }), spans = [];
   text.split(/(\s+)/).forEach(tok => {
     if (!tok) return;
     if (/^\s+$/.test(tok)) { el.append(tok.includes("\n") ? h("br") : " "); return; }
@@ -99,31 +135,46 @@ function charReveal(text) {
 }
 
 /* ---------- static art ---------- */
-const SEAL = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" fill="#b58a2f"/><circle cx="32" cy="32" r="18" fill="none" stroke="#f3dc9a" stroke-width="1.5"/><path d="M32 18l4 8.5 9.3 1.2-6.8 6.4 1.8 9.2L32 38.7 23.7 43.3l1.8-9.2-6.8-6.4 9.3-1.2z" fill="#f3dc9a"/><path d="M20 50l-4 12 8-4 4 6 3-14M44 50l4 12-8-4-4 6-3-14" fill="#8e2b2b"/></svg>';
-const WAX = '<svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 6c9 0 14 6 22 8s14 9 14 18-4 14-4 22 4 14-2 22-14 8-22 10-14-4-22-6-16-8-16-18 4-12 4-22-6-14 0-22 14-8 22-10 12-2 4-2z" fill="#8e2b2b"/><circle cx="48" cy="48" r="28" fill="none" stroke="#b84a4a" stroke-width="2"/><text x="48" y="58" text-anchor="middle" font-size="26" fill="#d97b7b" font-family="Georgia,serif">AM</text></svg>';
+const LAUREL = '<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="27" fill="#f3efe2" stroke="#cdbf94" stroke-width="1.5"/><path d="M20 44c-6-6-7-16-2-24M44 44c6-6 7-16 2-24" fill="none" stroke="#9aa88a" stroke-width="2" stroke-linecap="round"/><path d="M32 20l3.2 6.6 7.2.9-5.3 5 1.4 7.1L32 36.2l-6.5 3.4 1.4-7.1-5.3-5 7.2-.9z" fill="#c4a85a"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M8.5 11V8.5a3.5 3.5 0 017 0V11" fill="none" stroke="#fff" stroke-width="1.8"/></svg>';
 const WHEEL = '<svg viewBox="0 0 128 128" aria-hidden="true"><circle cx="64" cy="64" r="58" fill="#59626a" stroke="#20272b" stroke-width="4"/><circle cx="64" cy="64" r="44" fill="none" stroke="#20272b" stroke-width="6"/><g stroke="#20272b" stroke-width="8" stroke-linecap="round"><path d="M64 20v88M20 64h88M33 33l62 62M95 33L33 95"/></g><circle cx="64" cy="64" r="14" fill="#8a949c" stroke="#20272b" stroke-width="4"/></svg>';
 const svgEl = (s, c) => { const d = h("div", { class: c }); d.innerHTML = s; return d; };
+const sealEl = () => { const seal = h("div", { class: "wseal" }); const u = safe(S.brand.seal_url); if (u) seal.append(h("img", { src: u, alt: "" })); else seal.innerHTML = LOCK; return seal; };
 
-/* ---------- navigation shell ---------- */
+/* ---------- top bar, menu ---------- */
+function goTop() { lastSection = null; if (parse().name) location.hash = "#/"; else scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); }
 function buildNav() {
-  const b = $("#brand"); b.replaceChildren();
+  const b = $("#brand"); b.replaceChildren(); b.onclick = e => { e.preventDefault(); toggleMenu(false); goTop(); };
   const logo = safe(S.brand.logo_url);
   if (logo) b.append(h("img", { src: logo, alt: S.brand.name || "Al Mubin", style: "height:" + (+S.brand.logo_h || 34) + "px" }));
   else b.append(h("span", { "data-te": "brand.name" }, S.brand.name || "Al Mubin"));
-  const r = $("#navr"); r.replaceChildren(h("button", { id: "snd", "aria-pressed": snd, onclick: () => { snd = !snd; localStorage.setItem("snd", snd ? "1" : "0"); setSnd(); SFX.ding(); } }));
+  const r = $("#navr"); r.replaceChildren(h("button", { id: "snd", "aria-pressed": String(snd), onclick: () => { snd = !snd; localStorage.setItem("snd", snd ? "1" : "0"); setSnd(); SFX.ding(); } }));
   setSnd();
-  const c = S.sections.find(s => s.key === "contact" && s.visible);
-  if (c) r.append(h("a", { class: "pill", href: "#/contact" }, "Contact"));
-  r.append(h("button", { class: "pill dk", id: "menubtn", "aria-expanded": "false", "aria-controls": "menu", "data-te": "menu.button", onclick: () => toggleMenu(true) }, "Menu"));
+  if (S.sections.find(s => s.key === "contact" && s.visible)) r.append(h("a", { class: "pill", href: "#/contact" }, "Contact"));
+  r.append(h("button", { class: "pill dk", id: "menubtn", "aria-expanded": "false", "aria-controls": "menu", "data-te": "menu.button", onclick: () => toggleMenu(true) }, h("span", { class: "bars", "aria-hidden": "true" }, h("i"), h("i")), "Menu"));
 }
 function buildMenu() {
-  const m = $("#menu"); m.replaceChildren(h("button", { class: "pill x", onclick: () => toggleMenu(false) }, "Close"), h("a", { href: "#/", "data-te": "menu.item" }, "Home"), ...vis().map(s => h("a", { href: "#/" + s.key, "data-te": "menu.item" }, s.label)));
-  $$("a", m).forEach(a => a.addEventListener("click", () => toggleMenu(false)));
+  const m = $("#menu"), items = [{ k: "", label: "Home", blurb: "Back to the very start." }, ...vis().map(s => ({ k: s.key, label: s.label, blurb: s.blurb || "" }))];
+  const info = h("div", { class: "mi" }, h("p", { class: "kick" }, "WHERE TO?"), h("p", { class: "mb" }, items[0].blurb), h("p", { class: "mh" }, "Press Esc to close"));
+  const show = it => { $(".mb", info).textContent = it.blurb; };
+  const list = h("div", { class: "ml" }, items.map((it, i) => h("a", { href: "#/" + it.k, "data-te": "menu.item", style: "--i:" + i, onmouseenter: () => show(it), onfocus: () => show(it), onclick: e => { e.preventDefault(); pickMenu(it.k, e.currentTarget); } }, h("span", { class: "n" }, String(i).padStart(2, "0")), h("span", { class: "t" }, it.label))));
+  const soc = socialLinks(false);
+  m.replaceChildren(h("button", { class: "pill x", onclick: () => toggleMenu(false) }, "Close"), h("div", { class: "mgrid" }, list, info), soc.length ? h("div", { class: "msoc" }, soc) : null);
 }
-function toggleMenu(on) { $("#menu").classList.toggle("on", on); $("#menubtn").setAttribute("aria-expanded", on); if (on) $("#menu .x").focus(); }
+function pickMenu(k, a) {
+  const m = $("#menu"); SFX.tick(); if (a) a.classList.add("picked"); m.classList.add("go");
+  setTimeout(() => { toggleMenu(false); if (!k) goTop(); else if (location.hash === "#/" + k) route(); else location.hash = "#/" + k; }, reduce ? 0 : 420);
+}
+function toggleMenu(on) { const m = $("#menu"); if (!m) return; m.classList.toggle("on", on); if (!on) { m.classList.remove("go"); $$(".picked", m).forEach(a => a.classList.remove("picked")); } const b = $("#menubtn"); if (b) b.setAttribute("aria-expanded", String(on)); if (on) { SFX.tick(); const x = $("#menu .x"); if (x) x.focus(); } document.body.classList.toggle("noscroll", on); }
 addEventListener("keydown", e => { if (e.key === "Escape") toggleMenu(false); });
 
-/* ---------- hero (name sits between the background photo and the cut-out of you) ---------- */
+/* ---------- hero: name between photo and cut-out, live 24-hour clock ---------- */
+function startClock(el, tz) {
+  const opt = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }; let f, zone = tz || "Asia/Dhaka";
+  try { f = new Intl.DateTimeFormat("en-GB", { ...opt, timeZone: zone }); } catch (e) { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; f = new Intl.DateTimeFormat("en-GB", opt); }
+  const t = h("b", null, ""); el.replaceChildren(t, h("small", null, zone.split("/").pop().replace(/_/g, " ") + " · 24h"));
+  const tick = () => { t.textContent = f.format(new Date()); }; tick(); setInterval(() => { if (document.body.contains(el)) tick(); }, 1000);
+}
 function buildHero() {
   const c = S.hero || {}, hero = $("#hero"); hero.replaceChildren(h("div", { class: "fade" }));
   const bg = safe(c.bg_url), fg = safe(c.fg_url);
@@ -135,12 +186,10 @@ function buildHero() {
   hero.append(t);
   if (fg) hero.append(h("img", { class: "hl fg", src: fg, alt: "Al Mubin" }));
   hero.append(h("div", { class: "shade" }), h("div", { class: "kick-h", "data-te": "hero.kicker" }, c.kicker || ""), h("div", { class: "sub-h", "data-te": "hero.subtitle" }, c.subtitle || ""), h("div", { class: "cue", "aria-hidden": "true" }));
+  if (!c.timer || c.timer.on !== false) { const ck = h("div", { class: "htimer", "data-te": "hero.timer", role: "timer", "aria-label": "Current time" }); hero.append(ck); startClock(ck, c.timer && c.timer.tz); }
   setHeroVars();
 }
-function setHeroVars() {
-  const t = $("#title"); if (!t) return; const d = (S.hero || {})[dev()] || {};
-  t.style.setProperty("--size", d.size || 18); t.style.setProperty("--gap", d.gap || 3); t.style.setProperty("--y", d.y || 0);
-}
+function setHeroVars() { const t = $("#title"); if (!t) return; const d = (S.hero || {})[dev()] || {}; t.style.setProperty("--size", d.size || 18); t.style.setProperty("--gap", d.gap || 3); t.style.setProperty("--y", d.y || 0); }
 function scrollHero() {
   if ($("#home").style.display === "none") return;
   const t = $("#title"); if (!t) return; const [w1, w2] = t.children; if (!w1) return;
@@ -152,58 +201,95 @@ function scrollHero() {
 addEventListener("scroll", () => requestAnimationFrame(scrollHero), { passive: true });
 
 /* ---------- reusable cards ---------- */
-const travelCard = p => h("a", { class: "tcard rv", href: "#/travel/" + encodeURIComponent(p.slug || p.id) },
-  h("div", { class: "im" }, pic(p.cover_url, p.place || p.title) || h("div"), h("span", { class: "chip" }, h("span", { "data-te": "travel.place" }, p.place || p.title), h("small", null, fd(p.visited_on, { month: "short", year: "numeric" })))),
-  h("div", { class: "tb" }, h("h3", { "data-te": "travel.cardTitle" }, p.title), p.description && h("p", null, p.description), h("span", { class: "sm" }, "See more →")));
-const certEl = r => h("article", { class: "cert rv" }, svgEl(SEAL, "seal"), h("div", null,
-  h("p", { class: "cy" }, [r.achieved_on ? fd(r.achieved_on, { month: "short", year: "numeric" }) : "", r.category].filter(Boolean).join(" · ")),
+const travelRow = p => h("a", { class: "trw rv", href: "#/travel/" + enc(p.slug || p.id) },
+  h("div", { class: "tl1" }, h("span", { class: "pl", "data-te": "travel.place" }, p.place || ""), h("small", null, fd(p.visited_on, { month: "long", year: "numeric" }))),
+  h("div", { class: "tl2" }, h("h3", { "data-te": "travel.cardTitle" }, p.title), p.description && h("p", { "data-te": "travel.desc" }, p.description), h("span", { class: "mr" }, readMin(p.description) + " MIN READ · SEE MORE →")),
+  h("div", { class: "th" }, pic(p.cover_url, p.title) || h("div", { class: "ph0" })));
+const certEl = r => h("article", { class: "cert rv" }, svgEl(LAUREL, "seal"), h("div", null,
+  h("p", { class: "cy" }, [r.achieved_on ? fd(r.achieved_on, { month: "long", year: "numeric" }) : "", r.category].filter(Boolean).join(" · ")),
   h("h3", { "data-te": "ach.title" }, r.title), r.issuer && h("p", { class: "ci" }, "Awarded by " + r.issuer), r.description && h("p", { class: "cd", "data-te": "ach.text" }, r.description), pic(r.image_url, r.title)));
 const NOTE = ["#fff3a8", "#ffd6e0", "#cfe8ff", "#d4f5c9", "#ffe0b5"], ROT = [-2.5, 1.8, -1.2, 2.6, -1.8, 1];
 const noteEl = (r, i) => h("article", { class: "note rv", style: "--nc:" + NOTE[i % 5] + ";--r:" + ROT[i % 6] + "deg" },
   safe(r.image_url) && h("div", { class: "ph" }, pic(r.image_url, r.title)), h("time", null, fd(r.memory_date)), h("h3", { "data-te": "memory.text" }, r.title), r.description && h("p", { "data-te": "memory.text" }, r.description));
-const companyCard = c => h("a", { class: "ccard rv", href: "#/companies/" + encodeURIComponent(c.slug), style: "--ac:" + (/^#[0-9a-f]{6}$/i.test(c.accent_color) ? c.accent_color : "#1e2429") },
+const companyCard = c => h("a", { class: "ccard rv", href: "#/companies/" + enc(c.slug), style: "--ac:" + (/^#[0-9a-f]{6}$/i.test(c.accent_color) ? c.accent_color : "#1e2429") },
   safe(c.logo_url) && h("div", { class: "lg" }, pic(c.logo_url, c.name + " logo")), h("h3", { "data-te": "company.name" }, c.name), h("p", { "data-te": "company.tagline" }, c.tagline || c.description || ""), h("div", null, h("span", { class: "status" }, c.status)));
-const journalRow = r => h("a", { class: "jentry rv", href: "#/journal/" + encodeURIComponent(r.slug) }, h("time", null, fdt(r.published_at)), h("div", null, h("h3", { "data-te": "journal.title" }, r.title), h("p", null, r.excerpt || "")));
-const handNote = r => h("div", { class: "note rv", style: "--nc:#f4eedd;--r:" + ROT[(r.message || "").length % 6] + "deg" }, h("p", { style: "font:400 15px/1.8 var(--pen);color:#1f2b4d", "data-te": "guest.msg" }, r.message), h("h3", { style: "text-align:right;margin-top:10px" }, "— " + [r.name, r.location].filter(Boolean).join(", ")));
+const journalRow = r => h("a", { class: "jrow rv", href: "#/journal/" + enc(r.slug) }, h("time", { "data-te": "journal.date" }, fdl(r.published_at)),
+  h("div", null, h("h3", { "data-te": "journal.title" }, r.title), r.excerpt && h("p", { "data-te": "journal.excerpt" }, r.excerpt), h("span", { class: "mr" }, readMin(r.body || r.excerpt) + " MIN READ")));
 
-/* ---------- home previews (each loads when you scroll near it) ---------- */
+/* ---------- time capsule cards (sealed envelope with countdown, opened note) ---------- */
+function capsuleCard(r, i) {
+  const rot = ROT[i % 6] * .45, card = h("article", { class: "cc rv", style: "--r:" + rot + "deg" });
+  const units = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 }; };
+  const renderNote = async () => {
+    card.className = "cc note2 rv in"; card.replaceChildren(h("p", { class: "od" }, "Opened " + fdFull(r.opens_at)), h("h3", { "data-te": "capsule.title" }, r.title));
+    try {
+      const d = await q(sb.from("time_capsule_contents").select("message,attachments").eq("capsule_id", r.id).maybeSingle());
+      const body = h("div", { class: "nb", "data-te": "capsule.note" }, d && d.message ? paras(d.message) : h("p", null, "This capsule is open."));
+      J(d && d.attachments).forEach(a => { const u = safe(a.url || a); if (u) body.append(/\.pdf($|\?)/i.test(u) ? h("a", { class: "btn dk", style: "margin-top:12px", href: u, target: "_blank", rel: "noopener" }, "Open attachment") : pic(u, r.title)); });
+      card.append(body); applyTE(card); SFX.ding();
+    } catch (e) { card.append(failBox()); }
+  };
+  if (new Date(r.opens_at) - Date.now() <= 0) { renderNote(); return card; }
+  card.classList.add("env"); const cd = h("div", { class: "tiles" });
+  card.append(h("div", { class: "flap" }), h("div", { class: "sealpos" }, sealEl()), h("p", { class: "to", "data-te": "capsule.title" }, "To: " + r.title), cd, h("p", { class: "until" }, "Sealed until " + fdFull(r.opens_at)));
+  const tick = () => {
+    const ms = new Date(r.opens_at) - Date.now(); if (ms <= 0) { clearInterval(iv); renderNote(); return; }
+    const u = units(ms); cd.replaceChildren(...[["d", "DAYS"], ["h", "HRS"], ["m", "MIN"], ["s", "SEC"]].map(([k, l]) => h("div", { class: "tile" }, h("b", null, String(u[k]).padStart(2, "0")), h("span", null, l))));
+  };
+  const iv = setInterval(() => { if (!document.body.contains(card)) { clearInterval(iv); return; } tick(); }, 1000); tick();
+  return card;
+}
+
+/* ---------- contact + consultation booking ---------- */
+function consultModal() {
+  const c = S.contact.consult || {}, m = h("div", { class: "modal", role: "dialog", "aria-label": "Book a consultation" }), note = h("div", { class: "note-s", role: "status" });
+  const f = h("form", { class: "f sheet", onsubmit: async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f)); b.disabled = true; note.textContent = "Sending…";
+    const message = ["Consultation request", d.phone && "Phone: " + d.phone, d.when && "Preferred time: " + d.when.replace("T", " "), "", d.message].filter(x => x !== false && x != null).join("\n").slice(0, 2000);
+    const { error } = await sb.from("messages").insert({ name: d.name, email: d.email, message, topic: "consultation" }); b.disabled = false;
+    if (error) { note.textContent = "That didn’t send. Check the fields and try again."; return; } f.reset(); SFX.ding(); note.textContent = "Request sent. I will get back to you.";
+  } }, h("h2", { style: "font:800 28px var(--disp);letter-spacing:-.03em" }, c.title || "Book a Consultant"), h("p", { class: "mut" }, c.text || "Tell me what you need and when you are free."),
+    h("input", { name: "name", placeholder: "Your name", required: true, maxlength: 80 }), h("input", { name: "email", type: "email", placeholder: "Your email", required: true, maxlength: 120 }), h("input", { name: "phone", placeholder: "Phone (optional)", maxlength: 40 }),
+    h("label", { class: "mut", style: "display:grid;gap:4px;font-size:13px" }, "Preferred date and time", h("input", { name: "when", type: "datetime-local" })), h("textarea", { name: "message", placeholder: "What would you like to discuss?", required: true, maxlength: 1200 }));
+  const b = h("button", { class: "btn dk" }, c.button || "Send request"); f.append(h("div", { style: "display:flex;gap:10px" }, b, h("button", { type: "button", class: "pill", onclick: () => m.remove() }, "Close")), note);
+  m.append(f); m.onclick = e => { if (e.target === m) m.remove(); }; document.body.append(m); $("input", f).focus();
+}
+const consultBtn = () => { const c = S.contact.consult || {}; return c.on === false ? null : h("button", { class: "btn dk", onclick: consultModal }, c.title || "Book a Consultant"); };
+
+/* ---------- home previews ---------- */
 const PREVIEW = {
   async about(b) {
     const p = await q(sb.from("profile").select("name,headline,bio,photo_url").eq("id", 1).maybeSingle()); if (!p) { b.replaceChildren(empty("Coming soon.")); return; }
-    const bio = p.bio || "";
-    b.replaceChildren(h("div", { class: "abp" }, pic(p.photo_url, p.name, "abp-im") || h("div"), h("div", null, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(bio.length > 320 ? bio.slice(0, 320) + "…" : bio))));
+    const bio = p.bio || "", cut = bio.length > 380;
+    b.replaceChildren(h("div", { class: "abt" }, h("div", { class: "abphoto rv" }, pic(p.photo_url, p.name) || h("div")), h("div", { class: "abtxt" }, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(cut ? bio.slice(0, 380).trim() + "…" : bio, "about.bio"), cut && h("a", { class: "inl", href: "#/about" }, "See more…"))));
   },
   async travel(b) {
     const r = await q(sb.from("travel_places").select("id,title,place,slug,visited_on,cover_url,description").order("sort_order").order("visited_on", { ascending: false }).limit(3));
-    b.replaceChildren(r.length ? h("div", { class: "tgrid" }, r.map(travelCard)) : empty("The first trip will appear here."));
+    b.replaceChildren(r.length ? h("div", { class: "trows" }, r.map(travelRow)) : empty("The first trip will appear here."));
   },
   async achievements(b) {
     const r = await q(sb.from("achievements").select("*").order("sort_order").order("achieved_on", { ascending: false }).limit(3));
-    if (!r.length) { b.replaceChildren(empty("Nothing here yet.")); return; }
-    b.replaceChildren(h("div", null, ...r.map(certEl)));
+    b.replaceChildren(r.length ? h("div", { class: "certs" }, r.map(certEl)) : empty("Nothing here yet."));
   },
   async memories(b) {
     const r = await q(sb.from("memories").select("*").order("sort_order").order("memory_date", { ascending: false }).limit(3));
     b.replaceChildren(r.length ? h("div", { class: "board" }, r.map(noteEl)) : empty("No notes pinned yet."));
   },
   async journal(b) {
-    const r = await q(sb.from("journal_posts").select("id,title,slug,excerpt,published_at").order("published_at", { ascending: false }).limit(3));
-    b.replaceChildren(r.length ? h("div", { class: "jr" }, h("h2", null, "My Journal"), r.map(journalRow)) : empty("No pages written yet."));
+    const r = await q(sb.from("journal_posts").select("id,title,slug,excerpt,published_at,body").order("published_at", { ascending: false }).limit(3));
+    b.replaceChildren(r.length ? h("div", { class: "jlist" }, r.map(journalRow), h("a", { class: "viewall", href: "#/journal" }, "View all ›")) : empty("No pages written yet."));
   },
   async companies(b) {
     const r = await q(sb.from("companies").select("id,name,slug,logo_url,tagline,description,status,accent_color").order("priority", { ascending: false }).order("sort_order").limit(3));
     b.replaceChildren(r.length ? h("div", { class: "cgrid" }, r.map(companyCard)) : empty("Ventures will appear here."));
   },
-  async guestbook(b) {
-    const r = await q(sb.from("guestbook_entries").select("name,location,message").order("created_at", { ascending: false }).limit(3));
-    b.replaceChildren(r.length ? h("div", { class: "board" }, r.map(handNote)) : empty("Be the first to sign the book."));
-  },
+  async guestbook(b) { const stage = h("div", { class: "stage" }); b.replaceChildren(stage); await buildBook(stage); },
   async hidden(b) { b.replaceChildren(h("p", { class: "lead" }, "There is a room behind a steel door. It opens only for people who know the word.")); },
   async capsule(b) {
     const r = await q(sb.from("time_capsules").select("id,title,opens_at").order("opens_at").limit(3));
-    b.replaceChildren(r.length ? h("div", { class: "caps" }, r.map(c => h("div", { class: "cap rv" }, svgEl(WAX, "wax"), h("div", null, h("p", { class: "kick" }, new Date(c.opens_at) > new Date() ? "SEALED · OPENS " + fdt(c.opens_at).toUpperCase() : "OPEN"), h("h3", { "data-te": "capsule.title" }, c.title))))) : empty("No capsules sealed yet."));
+    b.replaceChildren(r.length ? h("div", { class: "capgrid" }, r.map(capsuleCard)) : empty("No capsules sealed yet."));
   },
-  async contact(b) { b.replaceChildren(h("p", { class: "lead" }, "Have a project, a question or just want to say hi? Write to me.")); }
+  async contact(b) { const soc = socialLinks(false); b.replaceChildren(h("p", { class: "lead", "data-te": "contact.text" }, "Have a project, a question or just want to say hi? Write to me."), soc.length ? h("div", { class: "socrow" }, soc) : null, h("div", { style: "margin-top:22px" }, consultBtn())); }
 };
 
 function buildHome() {
@@ -211,16 +297,56 @@ function buildHome() {
   vis().forEach((s, i) => {
     const el = h("section", { class: "hs", id: "s-" + s.key, "data-key": s.key },
       h("div", { class: "hs-head" }, h("div", null, h("p", { class: "kick", "data-te": "sec." + s.key + ".kick" }, String(i + 1).padStart(2, "0") + " — " + s.label.toUpperCase()), h("h2", { "data-te": "sec." + s.key + ".title" }, titleOf(s.key))), h("p", { class: "blurb", "data-te": "sec." + s.key + ".desc" }, s.blurb || "")),
-      h("div", { class: "hs-body" }), h("a", { class: "more", href: "#/" + s.key, "data-te": "sec." + s.key + ".more" }, "See more", h("span", { "aria-hidden": "true" }, "→")));
+      h("div", { class: "hs-body" }), s.key === "guestbook" ? null : h("a", { class: "more", href: "#/" + s.key, "data-te": "sec." + s.key + ".more" }, "See more", h("span", { "aria-hidden": "true" }, "→")));
     box.append(el); lazy.observe(el);
   });
+  typo(box);
 }
 const lazy = new IntersectionObserver(es => es.forEach(e => {
   if (!e.isIntersecting) return; lazy.unobserve(e.target);
   const key = e.target.dataset.key, body = $(".hs-body", e.target); body.replaceChildren(h("div", { class: "skel" }));
-  Promise.resolve().then(() => PREVIEW[key] ? PREVIEW[key](body) : null).then(() => { applyTE(e.target); reveal(e.target); })
+  Promise.resolve().then(() => PREVIEW[key] ? PREVIEW[key](body) : null).then(() => { applyTE(e.target); typo(e.target); reveal(e.target); })
     .catch(err => { console.error(err); body.replaceChildren(failBox()); });
 }), { rootMargin: "250px" });
+
+/* ---------- guest book (used inline on the home page and on its own page) ---------- */
+async function buildBook(stage) {
+  let rows = []; try { rows = await q(sb.from("guestbook_entries").select("name,location,message,created_at").order("created_at", { ascending: false }).limit(60)); } catch (e) { stage.replaceChildren(failBox()); return; }
+  const g = S.guest || {}, per = 2, pages = []; for (let i = 0; i < rows.length; i += per) pages.push(rows.slice(i, i + per)); pages.push("sign");
+  let cur = 0, busy = false; const note = h("div", { class: "note-s", role: "status" });
+  const mk = i => {
+    const p = pages[i], el = h("div", { class: "paper gm" });
+    if (p === "sign") {
+      const f = h("form", { class: "f", onsubmit: async ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(f)); if (!d.location) delete d.location; b.disabled = true; note.textContent = "Signing…"; SFX.scratch(); const { error } = await sb.from("guestbook_entries").insert(d); b.disabled = false; if (error) { note.textContent = "That didn’t go through. Check the fields and try again."; return; } f.reset(); note.textContent = "Thank you. Your note will appear after I approve it."; } },
+        h("input", { name: "name", placeholder: "Your name", required: true, maxlength: 60, "aria-label": "Your name" }), h("input", { name: "location", placeholder: "Where from?", maxlength: 60, "aria-label": "Where from" }), h("textarea", { name: "message", placeholder: "Write in the book…", required: true, maxlength: 500, "aria-label": "Message" }));
+      const b = h("button", { class: "btn dk" }, "Sign"); f.append(b); el.append(h("h3", null, "Leave your message"), f, note);
+    } else if (!p.length) el.append(h("h3", null, "Visitors"), h("p", { class: "msg" }, "Be the first to sign."));
+    else el.append(h("h3", null, "Visitors"), ...p.map((e, j) => h("div", { class: "gm" }, h("p", { class: "msg", "data-te": "guest.msg", style: "--d:" + (.3 + j * 1.5) + "s" }, e.message), h("p", { class: "sig" }, "— " + [e.name, e.location].filter(Boolean).join(", ")))));
+    el.append(h("div", { style: "margin-top:auto;text-align:center;font:400 12px var(--type);color:#7d6c4a" }, "Page " + (i + 1) + " of " + pages.length)); applyTE(el); return el;
+  };
+  const book = h("div", { class: "book" }), under = h("div", { class: "under" }), leaf = h("div", { class: "leaf" }), front = h("div", { class: "face" }), back = h("div", { class: "face bk" });
+  leaf.append(front, back);
+  const cover = h("button", { class: "cover", "aria-label": "Open the guest book" }, h("div", null, h("b", { "data-te": "guest.cover" }, g.cover_title || "GUEST BOOK"), h("small", null, g.cover_sub || "AL MUBIN"), h("em", null, "Tap to open")));
+  book.append(h("div", { class: "edge" }), under, leaf, cover); under.append(mk(0));
+  const prev = h("button", { disabled: true, onclick: () => flip(-1) }, "← Previous"), next = h("button", { onclick: () => flip(1) }, "Next →"), pager = h("div", { class: "pager", style: "visibility:hidden" }, prev, next);
+  const upd = () => { prev.disabled = cur === 0; next.disabled = cur === pages.length - 1; };
+  async function flip(dir) {
+    const to = cur + dir; if (busy || to < 0 || to >= pages.length) return; busy = true; SFX.flip();
+    try {
+      if (!reduce) {
+        if (dir > 0) { under.replaceChildren(mk(to)); front.replaceChildren(mk(cur)); } else { under.replaceChildren(mk(cur)); front.replaceChildren(mk(to)); }
+        leaf.style.display = "block";
+        const kf = dir > 0 ? [{ transform: "rotateY(0deg) skewY(0deg)", filter: "brightness(1)" }, { transform: "rotateY(-55deg) skewY(1.5deg)", filter: "brightness(.9)" }, { transform: "rotateY(-110deg) skewY(-1deg)", filter: "brightness(.78)" }, { transform: "rotateY(-180deg) skewY(0deg)", filter: "brightness(1)" }]
+          : [{ transform: "rotateY(-180deg) skewY(0deg)", filter: "brightness(1)" }, { transform: "rotateY(-110deg) skewY(-1deg)", filter: "brightness(.78)" }, { transform: "rotateY(-55deg) skewY(1.5deg)", filter: "brightness(.9)" }, { transform: "rotateY(0deg) skewY(0deg)", filter: "brightness(1)" }];
+        await leaf.animate(kf, { duration: 1050, easing: "cubic-bezier(.45,.05,.3,1)", fill: "forwards" }).finished;
+      }
+      cur = to; under.replaceChildren(mk(cur));
+    } catch (e) { cur = to; under.replaceChildren(mk(cur)); }
+    leaf.getAnimations().forEach(a => a.cancel()); leaf.style.display = "none"; busy = false; upd();
+  }
+  cover.onclick = () => { SFX.open(); book.classList.add("open"); pager.style.visibility = "visible"; cover.style.pointerEvents = "none"; cover.tabIndex = -1; };
+  stage.replaceChildren(h("div", { class: "bkw" }, book, pager)); applyTE(stage);
+}
 
 /* ---------- page helpers ---------- */
 const head = (key, label, titleText) => h("header", { class: "pghead" }, h("p", { class: "kick" }, label.toUpperCase()), h("h1", { class: "pt", "data-te": "page." + key + ".title" }, titleText || label), sec(key).blurb && h("p", { class: "intro", "data-te": "page." + key + ".intro" }, sec(key).blurb));
@@ -229,17 +355,19 @@ const hasHead = (k, box) => box.append(head(k, sec(k).label));
 /* ---------- pages ---------- */
 const PAGES = {
   async about(box) {
-    hasHead("about", box);
-    const p = await q(sb.from("profile").select("*").eq("id", 1).maybeSingle()); if (!p) { box.append(empty("Coming soon.")); return; }
-    const facts = J(p.facts).map(f => h("div", null, h("span", { class: "mut" }, f.label || ""), h("span", null, f.value || "")));
-    box.append(h("div", { class: "about" }, h("div", { class: "abim" }, pic(p.photo_url, p.name, "rv") || h("div")), h("div", null, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(p.bio || ""), h("div", { class: "facts" }, facts))));
+    const p = await q(sb.from("profile").select("*").eq("id", 1).maybeSingle()); if (!p) { hasHead("about", box); box.append(empty("Coming soon.")); return; }
+    const facts = J(p.facts).filter(f => f.label || f.value).map(f => h("div", { class: "fc rv" }, h("small", null, f.label || ""), h("b", null, f.value || "")));
+    box.append(h("div", { class: "abt full" },
+      h("div", { class: "abphoto rv" }, pic(p.photo_url, p.name) || h("div")),
+      h("div", { class: "abtxt" }, h("p", { class: "kick" }, "ABOUT"), h("h1", { class: "pt", "data-te": "about.name" }, p.name || "About"), p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(p.bio || "", "about.bio"),
+        h("div", { class: "endline" }, "SCROLL DOWN TO REACH THE END"), facts.length ? h("div", { class: "facts2" }, facts) : null)));
   },
 
   async travel(box, arg) {
     if (!arg) {
       hasHead("travel", box);
       const r = await q(sb.from("travel_places").select("id,title,place,slug,visited_on,cover_url,description").order("sort_order").order("visited_on", { ascending: false }));
-      box.append(r.length ? h("div", { class: "tgrid" }, r.map(travelCard)) : empty("No trips yet.")); return;
+      box.append(r.length ? h("div", { class: "trows" }, r.map(travelRow)) : empty("No trips yet.")); return;
     }
     const isId = /^[0-9a-f-]{36}$/i.test(arg);
     const p = await q(sb.from("travel_places").select("*").eq(isId ? "id" : "slug", arg).maybeSingle());
@@ -249,7 +377,7 @@ const PAGES = {
     box.append(h("div", { class: "thead" }, h("div", null, h("p", { class: "kick" }, [p.place, fd(p.visited_on, { day: "numeric", month: "long", year: "numeric" })].filter(Boolean).join(" · ").toUpperCase()), h("h1", { class: "pt", "data-te": "travel.cardTitle" }, p.title)), p.description && h("p", { class: "lead", "data-te": "travel.caption" }, p.description)));
     if (!photos.length && safe(p.cover_url)) box.append(h("div", { class: "trow" }, h("div", { class: "pic rv" }, pic(p.cover_url, p.title)), h("div")));
     photos.forEach((ph, i) => {
-      const pc = h("div", { class: "pic" }, pic(ph.image_url, ph.caption || p.title, "")), px = h("div", { class: "pic rv" }, pic(ph.image_url, ph.caption || p.title));
+      const px = h("div", { class: "pic rv" }, pic(ph.image_url, ph.caption || p.title));
       const tx = h("div", { class: "tx rv" }, h("span", { class: "no" }, String(i + 1).padStart(2, "0") + " / " + String(photos.length).padStart(2, "0")), h("p", { "data-te": "travel.caption" }, ph.caption || ""));
       box.append(h("section", { class: "trow" }, ...(i % 2 === 0 ? [tx, px] : [px, tx])));
     });
@@ -275,15 +403,15 @@ const PAGES = {
 
   async journal(box, arg) {
     if (!arg) {
-      hasHead("journal", box);
-      const r = await q(sb.from("journal_posts").select("id,title,slug,excerpt,published_at").order("published_at", { ascending: false }));
-      box.append(r.length ? h("div", { class: "jr" }, h("h2", null, "My Journal"), r.map(journalRow)) : empty("No pages written yet.")); return;
+      box.append(h("h1", { class: "pt jt", "data-te": "page.journal.title" }, "Journal"));
+      const r = await q(sb.from("journal_posts").select("id,title,slug,excerpt,published_at,body").order("published_at", { ascending: false }));
+      box.append(r.length ? h("div", { class: "jlist" }, r.map(journalRow)) : empty("No pages written yet.")); return;
     }
     const p = await q(sb.from("journal_posts").select("*").eq("slug", arg).maybeSingle());
     if (!p) { box.append(h("h1", { class: "pt" }, "Page not found")); return; }
     document.title = p.title + " — Al Mubin";
-    box.append(h("article", { class: "jr jpage" }, h("p", { class: "date" }, fdt(p.published_at)), h("h1", { "data-te": "journal.title" }, p.title),
-      safe(p.cover_url) && h("div", { class: "tape" }, pic(p.cover_url, p.title)), h("div", { "data-te": "journal.body" }, paras(p.body))));
+    box.append(h("article", { class: "jart" }, h("p", { class: "kick", "data-te": "journal.date" }, fdl(p.published_at).toUpperCase() + " · " + readMin(p.body) + " MIN READ"), h("h1", { class: "pt", "data-te": "journal.title" }, p.title),
+      safe(p.cover_url) && h("div", { class: "cvimg" }, pic(p.cover_url, p.title)), h("div", { class: "jb", "data-te": "journal.body" }, paras(p.body))));
   },
 
   async companies(box, arg) {
@@ -318,44 +446,7 @@ const PAGES = {
     box.append(root);
   },
 
-  async guestbook(box) {
-    hasHead("guestbook", box);
-    const stage = h("div", { class: "stage" }); box.append(stage);
-    let rows = []; try { rows = await q(sb.from("guestbook_entries").select("name,location,message,created_at").order("created_at", { ascending: false }).limit(60)); } catch (e) { stage.append(failBox()); return; }
-    const per = 2, pages = []; for (let i = 0; i < rows.length; i += per) pages.push(rows.slice(i, i + per)); pages.push("sign");
-    let cur = 0, busy = false; const note = h("div", { class: "note-s", role: "status" });
-    const mk = i => {
-      const p = pages[i], el = h("div", { class: "paper gm" });
-      if (p === "sign") {
-        const f = h("form", { class: "f", onsubmit: async ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(f)); if (!d.location) delete d.location; b.disabled = true; note.textContent = "Signing…"; SFX.scratch(); const { error } = await sb.from("guestbook_entries").insert(d); b.disabled = false; if (error) { note.textContent = "That didn’t go through. Check the fields and try again."; return; } f.reset(); note.textContent = "Thank you. Your note appears once it is approved."; } },
-          h("input", { name: "name", placeholder: "Your name", required: true, maxlength: 60, "aria-label": "Your name" }), h("input", { name: "location", placeholder: "Where from?", maxlength: 60, "aria-label": "Where from" }), h("textarea", { name: "message", placeholder: "Write in the book…", required: true, maxlength: 500, "aria-label": "Message" }));
-        const b = h("button", { class: "btn dk" }, "Sign"); f.append(b); el.append(h("h3", null, "Sign the book"), f, note);
-      } else if (!p.length) el.append(h("h3", null, "Visitors"), h("p", { class: "msg" }, "Be the first to sign."));
-      else el.append(h("h3", null, "Visitors"), ...p.map((e, j) => h("div", { class: "gm" }, h("p", { class: "msg", "data-te": "guest.msg", style: "--d:" + (.3 + j * 1.5) + "s" }, e.message), h("p", { class: "sig" }, "— " + [e.name, e.location].filter(Boolean).join(", ")))));
-      el.append(h("div", { style: "margin-top:auto;text-align:center;font:400 12px var(--type);color:#7d6c4a" }, (i + 1) + " / " + pages.length)); applyTE(el); return el;
-    };
-    const book = h("div", { class: "book" }), under = h("div", { class: "under" }), leaf = h("div", { class: "leaf" }), front = h("div", { class: "face" }), back = h("div", { class: "face bk" });
-    leaf.append(front, back);
-    const cover = h("button", { class: "cover", "aria-label": "Open the guest book" }, h("div", null, h("b", null, "GUEST BOOK"), h("small", null, "AL MUBIN")));
-    book.append(under, leaf, cover); under.append(mk(0)); stage.append(book);
-    const prev = h("button", { disabled: true, onclick: () => flip(-1) }, "← Previous"), next = h("button", { onclick: () => flip(1) }, "Next →"), pager = h("div", { class: "pager", style: "visibility:hidden" }, prev, next);
-    const upd = () => { prev.disabled = cur === 0; next.disabled = cur === pages.length - 1; };
-    async function flip(dir) {
-      const to = cur + dir; if (busy || to < 0 || to >= pages.length) return; busy = true; SFX.flip();
-      try {
-        if (!reduce) {
-          if (dir > 0) { under.replaceChildren(mk(to)); front.replaceChildren(mk(cur)); } else { under.replaceChildren(mk(cur)); front.replaceChildren(mk(to)); }
-          leaf.style.display = "block";
-          const kf = dir > 0 ? [{ transform: "rotateY(0deg)", filter: "brightness(1)" }, { transform: "rotateY(-90deg)", filter: "brightness(.8)" }, { transform: "rotateY(-180deg)", filter: "brightness(1)" }] : [{ transform: "rotateY(-180deg)", filter: "brightness(1)" }, { transform: "rotateY(-90deg)", filter: "brightness(.8)" }, { transform: "rotateY(0deg)", filter: "brightness(1)" }];
-          await leaf.animate(kf, { duration: 950, easing: "cubic-bezier(.5,0,.3,1)", fill: "forwards" }).finished;
-        }
-        cur = to; under.replaceChildren(mk(cur));
-      } catch (e) { cur = to; under.replaceChildren(mk(cur)); }
-      leaf.getAnimations().forEach(a => a.cancel()); leaf.style.display = "none"; busy = false; upd();
-    }
-    cover.onclick = () => { SFX.open(); book.classList.add("open"); pager.style.visibility = "visible"; cover.style.pointerEvents = "none"; cover.tabIndex = -1; };
-    box.append(pager);
-  },
+  async guestbook(box) { hasHead("guestbook", box); const stage = h("div", { class: "stage" }); box.append(stage); await buildBook(stage); },
 
   async hidden(box) {
     hasHead("hidden", box);
@@ -380,40 +471,18 @@ const PAGES = {
     hasHead("capsule", box);
     const rows = await q(sb.from("time_capsules").select("id,title,opens_at").order("opens_at"));
     if (!rows.length) { box.append(empty("No capsules have been sealed yet.")); return; }
-    const list = h("div", { class: "caps" }); box.append(list);
-    const units = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return { d: Math.floor(s / 86400), h: Math.floor(s % 86400 / 3600), m: Math.floor(s % 3600 / 60), s: s % 60 }; };
-    rows.forEach(r => {
-      const when = new Date(r.opens_at).toLocaleString("en", { dateStyle: "full", timeStyle: "short" });
-      const wax = svgEl(WAX, "wax"), info = h("div"); list.append(h("article", { class: "cap rv" }, wax, info));
-      info.append(h("p", { class: "kick" }, "OPENS " + when.toUpperCase()), h("h3", { "data-te": "capsule.title" }, r.title));
-      const openIt = async () => {
-        wax.style.opacity = ".35";
-        try {
-          const d = await q(sb.from("time_capsule_contents").select("message,attachments").eq("capsule_id", r.id).maybeSingle());
-          const L = h("div", { class: "letter" }, d && d.message ? d.message : "This capsule is open.");
-          J(d && d.attachments).forEach(a => { const u = safe(a.url || a); if (u) L.append(/\.pdf($|\?)/i.test(u) ? h("a", { class: "btn dk", style: "margin-top:12px", href: u, target: "_blank", rel: "noopener" }, "Open attachment") : pic(u, r.title)); });
-          info.append(L); SFX.ding();
-        } catch (e) { info.append(failBox()); }
-      };
-      if (new Date(r.opens_at) - Date.now() <= 0) { openIt(); return; }
-      const cd = h("div", { class: "cd" }); info.append(cd);
-      const tick = () => {
-        const ms = new Date(r.opens_at) - Date.now();
-        if (ms <= 0) { clearInterval(iv); cd.remove(); openIt(); return; }
-        const u = units(ms); cd.replaceChildren(...[["d", "days"], ["h", "hours"], ["m", "min"], ["s", "sec"]].map(([k, l]) => h("div", null, h("b", null, String(u[k]).padStart(2, "0")), h("span", null, l))));
-      };
-      const iv = setInterval(() => { if (!document.body.contains(cd)) { clearInterval(iv); return; } tick(); }, 1000); tick();
-    });
+    box.append(h("div", { class: "capgrid" }, rows.map(capsuleCard)));
   },
 
   async contact(box) {
     hasHead("contact", box);
     const n = h("div", { class: "note-s", role: "status" });
-    const f = h("form", { class: "f", onsubmit: async e => { e.preventDefault(); b.disabled = true; n.textContent = "Sending…"; const { error } = await sb.from("messages").insert(Object.fromEntries(new FormData(f))); b.disabled = false; if (error) { n.textContent = "Your message didn’t send. Check the fields and try again."; return; } f.reset(); SFX.ding(); n.textContent = "Message sent. Thank you."; } },
+    const f = h("form", { class: "f", onsubmit: async e => { e.preventDefault(); b.disabled = true; n.textContent = "Sending…"; const { error } = await sb.from("messages").insert(Object.fromEntries(new FormData(f))); b.disabled = false; if (error) { n.textContent = "Your message didn’t send. Check the fields and try again."; return; } f.reset(); SFX.ding(); n.textContent = "Message sent. It will reach me for review. Thank you."; } },
       h("input", { name: "name", placeholder: "Your name", required: true, maxlength: 80, "aria-label": "Your name" }), h("input", { name: "email", type: "email", placeholder: "Your email", required: true, maxlength: 120, "aria-label": "Your email" }), h("textarea", { name: "message", placeholder: "What would you like to say?", required: true, maxlength: 2000, "aria-label": "Message" }));
     const b = h("button", { class: "btn dk" }, "Send message"); f.append(b, n);
-    let email = null; try { const p = await q(sb.from("profile").select("email").eq("id", 1).maybeSingle()); email = p && p.email; } catch (e) {}
-    box.append(h("div", { class: "grid2" }, f, h("div", null, h("p", { class: "lead" }, "Write to me and I will reply."), email && h("p", { class: "mut" }, email))));
+    const links = socialLinks(true), cb = consultBtn(), c = S.contact.consult || {};
+    box.append(h("div", { class: "grid2" }, f, h("div", { class: "cside" }, h("p", { class: "lead", "data-te": "contact.text" }, "Write to me and I will reply."), links.length ? h("div", { class: "clist" }, links) : null,
+      cb ? h("div", { class: "consult" }, h("h3", null, c.title || "Book a Consultant"), h("p", { class: "mut" }, c.text || "Reserve a one-to-one session."), cb) : null)));
   }
 };
 
@@ -437,27 +506,30 @@ function route() {
     if (!(name === "companies" && arg)) box.append(h("a", { class: "back", href: arg ? "#/" + name : "#/", "data-te": "back.button" }, "← Previous page"));
     const body = h("div"); box.append(body);
     box.append(h("div", { class: "skel", id: "ld", style: "margin-top:20px" }));
-    Promise.resolve().then(() => PAGES[name](body, arg)).catch(e => { console.error(e); body.replaceChildren(failBox()); }).finally(() => { const l = $("#ld"); if (l) l.remove(); applyTE(page); reveal(page); });
+    Promise.resolve().then(() => PAGES[name](body, arg)).catch(e => { console.error(e); body.replaceChildren(failBox()); }).finally(() => { const l = $("#ld"); if (l) l.remove(); applyTE(page); typo(page); applyTE(page); reveal(page); });
   } catch (e) { console.error(e); page.style.display = "block"; home.style.display = "none"; page.replaceChildren(failBox()); }
 }
 function navigate() {
   clearTimeout(navTimer); const w = $("#wipe");
   if (reduce) { route(); return; }
   w.classList.add("on");
-  navTimer = setTimeout(() => { try { route(); } finally { setTimeout(() => w.classList.remove("on"), 120); } }, 380);
-  setTimeout(() => w.classList.remove("on"), 3000);
+  navTimer = setTimeout(() => { try { route(); } finally { setTimeout(() => w.classList.remove("on"), 140); } }, 620);
+  setTimeout(() => w.classList.remove("on"), 3500);
 }
 addEventListener("hashchange", navigate);
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 
-/* ---------- footer ---------- */
+/* ---------- footer (fully editable from the panel) ---------- */
 function buildFooter() {
-  const f = $("#footer"), v = vis(), logo = safe(S.brand.logo_url);
-  const col = (a, b) => h("nav", { "aria-label": "Sections" }, v.slice(a, b).map(s => h("a", { href: "#/" + s.key, "data-te": "footer.links" }, s.label)));
-  f.replaceChildren(h("div", { class: "dots", "aria-hidden": "true" }, h("div", { class: "dots__l" })),
-    h("div", { class: "sf__in" }, h("div", { class: "sf__top" }, h("h2", { "data-te": "footer.heading" }, "Welcome to the world of " + (S.brand.name || "Al Mubin")), col(0, 4), col(4, 7), col(7, 10)),
-      h("a", { class: "sf__brand", href: "#/", "aria-label": "Home", "data-te": "footer.brand" }, logo ? h("img", { src: logo, alt: S.brand.name || "Al Mubin" }) : (S.brand.name || "Al Mubin").toUpperCase()),
-      h("div", { class: "sf__legal", "data-te": "footer.legal" }, h("p", null, "© " + new Date().getFullYear() + " " + (S.brand.name || "Al Mubin")), h("span", null, (S.footer && S.footer.text) || "Personal Universe"))));
+  const f = $("#footer"), v = vis(), logo = safe(S.brand.logo_url), F = S.footer || {}, name = S.brand.name || "Al Mubin";
+  const def = [v.slice(0, 4), v.slice(4, 7), v.slice(7)].map(a => a.map(s => ({ label: s.label, url: "#/" + s.key })));
+  const cols = J(F.cols).length ? F.cols : def;
+  const col = items => h("nav", { "aria-label": "Footer links" }, J(items).map(l => { const href = cleanHref(l.url); return href ? h("a", { href, target: /^https?:/.test(href) ? "_blank" : null, rel: "noopener", "data-te": "footer.links" }, l.label || l.url) : null; }));
+  const brandTxt = F.brand || name.toUpperCase();
+  f.replaceChildren(F.show_dots === false ? null : h("div", { class: "dots", "aria-hidden": "true" }, h("div", { class: "dots__l" })),
+    h("div", { class: "sf__in" }, h("div", { class: "sf__top" }, h("h2", { "data-te": "footer.heading" }, F.heading || "Welcome to the world of " + name), cols.slice(0, 3).map(col)),
+      F.show_brand === false ? null : h("a", { class: "sf__brand", href: "#/", "aria-label": "Home", "data-te": "footer.brand", onclick: e => { e.preventDefault(); goTop(); } }, logo && !F.brand ? h("img", { src: logo, alt: name }) : brandTxt),
+      h("div", { class: "sf__legal", "data-te": "footer.legal" }, h("p", null, F.legal || "© " + new Date().getFullYear() + " " + name), F.note ? h("span", null, F.note) : null)));
 }
 
 /* ---------- consent-based visit note ---------- */
@@ -475,10 +547,10 @@ async function boot() {
   try {
     const [sr, st] = await Promise.all([sb.from("sections").select("*").order("sort_order"), sb.from("site_settings").select("key,value")]);
     S.sections = sr.data || []; const m = Object.fromEntries((st.data || []).map(r => [r.key, r.value]));
-    S.hero = m.hero || {}; S.brand = m.brand || {}; S.styles = m.styles || {}; S.footer = m.footer || null;
+    S.hero = m.hero || {}; S.brand = m.brand || {}; S.styles = m.styles || {}; S.footer = m.footer || null; S.contact = m.contact || {}; S.guest = m.guest || {}; S.ui = m.ui || {};
   } catch (e) { console.error(e); }
   if (!S.sections.length) S.sections = CFG.sections.map((s, i) => ({ key: s.key, label: s.label, blurb: "", visible: true, sort_order: i }));
-  loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE();
+  applyUI(); loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE();
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyTE(); setHeroVars(); scrollHero(); }, 120); });
   route(); consent();
 }

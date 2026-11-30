@@ -12,7 +12,7 @@ All files sit in the repository root (no folders):
 | `config.js` | Supabase URL, **publishable** key, font list, editable-text list |
 | `wrangler.jsonc` | Cloudflare deploy config (serves this folder) |
 | `.assetsignore` | Keeps everything except the site files off the public web |
-| `2026112800000X_*.sql` | Database schema, RLS, storage, hidden-room functions (apply 1 to 4 in order on a new project) |
+| `2026112800000X_*.sql`, `20261130000005_*.sql` | Database schema, RLS, storage, hidden-room functions (apply in file-name order on a new project) |
 | `track-visit.ts` | Supabase Edge Function source (visit log + Discord notification) |
 | `supabase-config.toml` | Edge function setting (`verify_jwt = false`) |
 

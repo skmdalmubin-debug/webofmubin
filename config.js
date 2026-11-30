@@ -26,6 +26,7 @@ window.CFG = {
     { key: "hero.right", label: "Right word (MUBIN)", group: "Hero" },
     { key: "hero.kicker", label: "Supporting text (WELCOME TO THE WORLD)", group: "Hero" },
     { key: "hero.subtitle", label: "Subtitle (SIUUU)", group: "Hero" },
+    { key: "hero.timer", label: "Live 24-hour clock", group: "Hero" },
     { key: "brand.name", label: "Name in the top bar (when no logo)", group: "Top bar & menu" },
     { key: "menu.button", label: "Menu button", group: "Top bar & menu" },
     { key: "menu.item", label: "Menu links", group: "Top bar & menu" },
@@ -42,7 +43,14 @@ window.CFG = {
     T.push({ key: `page.${k}.intro`, label: `${label} page · intro`, group: "Page titles & intros" });
   });
   T.push(
+    { key: "about.name", label: "About · name", group: "Section content" },
+    { key: "about.bio", label: "About · biography", group: "Section content" },
     { key: "about.lead", label: "About · headline", group: "Section content" },
+    { key: "journal.date", label: "Journal · date", group: "Section content" },
+    { key: "journal.excerpt", label: "Journal · excerpt", group: "Section content" },
+    { key: "travel.desc", label: "Travel · description", group: "Section content" },
+    { key: "contact.text", label: "Contact · text", group: "Section content" },
+    { key: "capsule.note", label: "Time capsule · note text", group: "Section content" },
     { key: "travel.cardTitle", label: "Travel card · title", group: "Section content" },
     { key: "travel.place", label: "Travel · place name", group: "Section content" },
     { key: "travel.caption", label: "Travel · photo description", group: "Section content" },
@@ -60,6 +68,10 @@ window.CFG = {
     { key: "footer.links", label: "Footer · links", group: "Footer" },
     { key: "footer.legal", label: "Footer · small print", group: "Footer" }
   );
+  window.CFG.socials = [
+    ["phone", "Phone"], ["email", "Email"], ["website", "Website"], ["facebook", "Facebook"], ["instagram", "Instagram"],
+    ["linkedin", "LinkedIn"], ["x", "X (Twitter)"], ["youtube", "YouTube"], ["whatsapp", "WhatsApp"], ["telegram", "Telegram"]
+  ];
   window.CFG.sections = S.map(([key, label, title]) => ({ key, label, title }));
   window.CFG.textKeys = T;
 })();

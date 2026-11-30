@@ -209,6 +209,8 @@ async function hero() {
   const { data } = await sb.from("site_settings").select("value").eq("key", "hero").maybeSingle(); const v = (data && data.value) || {}, ins = {};
   const txt = (k, l) => { const i = h("input", { value: v[k] || "" }); ins[k] = i; return h("label", null, l, i); };
   const msg = h("p", { class: "hint", role: "status", style: "min-height:1.4em" });
+  const tOn = h("input", { type: "checkbox" }); tOn.checked = !(v.timer && v.timer.on === false); const tTz = h("input", { value: (v.timer && v.timer.tz) || "Asia/Dhaka", list: "tzs" });
+  const zones = ["Asia/Dhaka", "Asia/Kolkata", "Asia/Dubai", "Asia/Riyadh", "Asia/Karachi", "Asia/Singapore", "Asia/Tokyo", "Europe/London", "Europe/Paris", "Europe/Istanbul", "America/New_York", "America/Chicago", "America/Los_Angeles", "America/Sao_Paulo", "Australia/Sydney", "UTC"];
   const bg = h("input", { value: v.bg_url || "", placeholder: "https://…" }), fg = h("input", { value: v.fg_url || "", placeholder: "https://… (transparent PNG/WebP of you)" }); ins.bg_url = bg; ins.fg_url = fg;
   const dev = d => h("div", { class: "item", style: "display:grid;grid-template-columns:90px repeat(4,1fr);gap:10px" }, h("b", { style: "text-transform:capitalize" }, d), ...[["size", "Size (vw)"], ["y", "Vertical offset (vh)"], ["gap", "Gap (vw)"], ["travel", "Scroll travel (vw)"]].map(([k, l]) => { const i = h("input", { type: "number", step: "any", value: v[d] && v[d][k] != null ? v[d][k] : "" }); ins[d + "." + k] = i; return h("label", null, l, i); }));
   const aiIn = h("input", { type: "file", accept: "image/*", style: "display:none" }), fgIn = h("input", { type: "file", accept: "image/png,image/webp", style: "display:none" });
@@ -228,7 +230,7 @@ async function hero() {
   fgIn.onchange = async () => { const u = await upload(fgIn.files[0]); if (u) { fg.value = u; fg.dispatchEvent(new Event("input")); toast("Cut-out uploaded"); } fgIn.value = ""; };
   const fr = h("iframe", { src: "index.html", title: "Preview" }), frame = h("div", { class: "frame", style: "width:min(100%,1100px)" }, fr);
   const save = async () => {
-    const out = { left: ins.left.value, right: ins.right.value, kicker: ins.kicker.value, subtitle: ins.subtitle.value, bg_url: bg.value.trim(), fg_url: fg.value.trim() };
+    const out = { left: ins.left.value, right: ins.right.value, kicker: ins.kicker.value, subtitle: ins.subtitle.value, bg_url: bg.value.trim(), fg_url: fg.value.trim(), timer: { on: tOn.checked, tz: tTz.value.trim() || "Asia/Dhaka" } };
     for (const d of ["desktop", "tablet", "mobile"]) { out[d] = {}; ["size", "y", "gap", "travel"].forEach(k => { const x = ins[d + "." + k].value; out[d][k] = x === "" ? 0 : Number(x); }); }
     if (await ok(sb.from("site_settings").upsert({ key: "hero", value: out, updated_at: new Date().toISOString() }), "Hero saved")) fr.src = fr.src;
   };
@@ -236,6 +238,7 @@ async function hero() {
     h("h3", null, "Your photo — the name appears behind you"), h("p", { class: "hint" }, "Use one photo of you with a clear outline. The AI finds you, makes a cut-out, and the site puts AL MUBIN between the photo and the cut-out."),
     h("div", { class: "prev" }, h("button", { class: "btn", onclick: () => aiIn.click() }, "Upload photo + AI cut-out"), h("button", { class: "btn g", onclick: () => fgIn.click() }, "Upload my own cut-out (transparent PNG/WebP)")), aiIn, fgIn, msg,
     h("div", { class: "row2" }, h("label", null, "Background photo", imageField(bg)), h("label", null, "Cut-out of you (layer in front of the name)", imageField(fg))),
+    h("h3", null, "Live clock (24-hour)"), h("div", { class: "row2" }, h("label", { class: "chk" }, tOn, "Show the clock in the hero"), h("label", null, "Time zone", tTz)), h("datalist", { id: "tzs" }, zones.map(z => h("option", { value: z }))), h("p", { class: "hint" }, "To move the clock, go to Text & fonts → Hero → “Live 24-hour clock” and set left/right and up/down."),
     h("h3", null, "Layout per device"), dev("desktop"), dev("tablet"), dev("mobile"),
     h("div", { class: "prev" }, h("button", { class: "btn", onclick: save }, "Save hero"), h("button", { class: "btn g", onclick: () => { fr.src = fr.src; } }, "Refresh preview"), ...[["Desktop", "min(100%,1100px)"], ["iPad", "820px"], ["Mobile", "390px"]].map(([l, w]) => h("button", { class: "btn g", onclick: () => { frame.style.width = w; } }, l))), frame);
 }
@@ -243,8 +246,10 @@ async function hero() {
 async function branding() {
   const { data } = await sb.from("site_settings").select("value").eq("key", "brand").maybeSingle(); const v = (data && data.value) || {};
   const name = h("input", { value: v.name || "Al Mubin" }), logo = h("input", { value: v.logo_url || "", placeholder: "https://… or upload" }), hh = h("input", { type: "number", min: 16, max: 120, value: v.logo_h || 34 });
-  main(h("h2", null, "Logo & name"), h("div", { style: "max-width:560px;display:grid;gap:14px" }, h("label", null, "Site name", name), h("label", null, "Logo (shows in the top bar and the footer; PNG or SVG with a transparent background works best)", imageField(logo)), h("label", null, "Logo height in the top bar (px)", hh),
-    h("button", { class: "btn", style: "justify-self:start", onclick: () => ok(sb.from("site_settings").upsert({ key: "brand", value: { name: name.value.trim() || "Al Mubin", logo_url: logo.value.trim(), logo_h: Number(hh.value) || 34 }, updated_at: new Date().toISOString() }), "Saved") }, "Save")));
+  const seal = h("input", { value: v.seal_url || "", placeholder: "https://… or upload" });
+  main(h("h2", null, "Logo & name"), h("div", { style: "max-width:560px;display:grid;gap:14px" }, h("label", null, "Site name", name), h("label", null, "Logo (shows in the top bar and the footer; clicking it takes visitors to the top of the home page)", imageField(logo)), h("label", null, "Logo height in the top bar (px)", hh),
+    h("label", null, "Time capsule seal logo (replaces the lock on the red wax seal; a round or square PNG with a transparent background works best)", imageField(seal)),
+    h("button", { class: "btn", style: "justify-self:start", onclick: () => ok(sb.from("site_settings").upsert({ key: "brand", value: { name: name.value.trim() || "Al Mubin", logo_url: logo.value.trim(), logo_h: Number(hh.value) || 34, seal_url: seal.value.trim() }, updated_at: new Date().toISOString() }), "Saved") }, "Save")));
 }
 
 const FONT_LOADED = new Set();
@@ -288,7 +293,10 @@ async function profile() {
 }
 
 async function guestbook() {
-  const box = h("div"); main(h("div", { class: "top" }, h("h2", { style: "margin:0" }, "Guest Book"), secToggle("guestbook")), box);
+  const box = h("div"); const gt = h("input", { placeholder: "GUEST BOOK" }), gs = h("input", { placeholder: "AL MUBIN" });
+  sb.from("site_settings").select("value").eq("key", "guest").maybeSingle().then(({ data }) => { const g = (data && data.value) || {}; gt.value = g.cover_title || ""; gs.value = g.cover_sub || ""; });
+  main(h("div", { class: "top" }, h("h2", { style: "margin:0" }, "Guest Book"), secToggle("guestbook")),
+    h("div", { class: "item", style: "display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end" }, h("label", null, "Cover title", gt), h("label", null, "Cover small text", gs), h("button", { class: "btn", onclick: () => ok(sb.from("site_settings").upsert({ key: "guest", value: { cover_title: gt.value.trim(), cover_sub: gs.value.trim() }, updated_at: new Date().toISOString() }), "Cover saved") }, "Save cover")), box);
   const { data, error } = await sb.from("guestbook_entries").select("*").order("created_at", { ascending: false }); if (error) return box.append(error.message);
   const set = async (id, status) => { if (await ok(sb.from("guestbook_entries").update({ status }).eq("id", id))) guestbook(); };
   box.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item" }, h("div", { class: "t", style: "white-space:normal" }, h("b", null, r.name), r.location ? " · " + r.location : "", h("br"), r.message, h("br"), h("small", null, new Date(r.created_at).toLocaleString())), h("span", { class: "badge" }, r.status),
@@ -297,7 +305,7 @@ async function guestbook() {
 async function messages() {
   const box = h("div"); main(h("div", { class: "top" }, h("h2", { style: "margin:0" }, "Messages"), secToggle("contact")), box);
   const { data, error } = await sb.from("messages").select("*").order("created_at", { ascending: false }); if (error) return box.append(error.message);
-  box.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item" }, h("div", { class: "t", style: "white-space:normal" }, h("b", null, r.name), " ", h("a", { href: "mailto:" + r.email, style: "color:var(--mut)" }, r.email), h("br"), r.message, h("br"), h("small", null, new Date(r.created_at).toLocaleString())), !r.is_read && h("span", { class: "badge" }, "new"),
+  box.replaceChildren(...(data.length ? data.map(r => h("div", { class: "item" }, h("div", { class: "t", style: "white-space:normal" }, h("b", null, r.name), " ", h("a", { href: "mailto:" + r.email, style: "color:var(--mut)" }, r.email), h("br"), r.message, h("br"), h("small", null, new Date(r.created_at).toLocaleString())), r.topic && h("span", { class: "badge" }, r.topic), !r.is_read && h("span", { class: "badge" }, "new"),
     h("button", { class: "btn g", onclick: async () => { if (await ok(sb.from("messages").update({ is_read: !r.is_read }).eq("id", r.id))) messages(); } }, r.is_read ? "Mark unread" : "Mark read"), h("button", { class: "btn d", onclick: async () => { if (confirm("Delete this message?") && await ok(sb.from("messages").delete().eq("id", r.id))) messages(); } }, "Delete"))) : [h("p", { style: "color:var(--mut)" }, "No messages yet.")]));
 }
 async function visits() {
@@ -318,14 +326,52 @@ async function media() {
   box.replaceChildren(...data.filter(o => o.name !== ".emptyFolderPlaceholder").map(o => { const path = "uploads/" + o.name, url = sb.storage.from("media").getPublicUrl(path).data.publicUrl;
     return h("div", null, /\.pdf$/i.test(o.name) ? h("div", { style: "aspect-ratio:1;display:grid;place-items:center;color:var(--mut)" }, "PDF") : h("img", { src: url, alt: "", loading: "lazy" }), h("p", null, h("button", { class: "btn g", style: "padding:4px 8px", onclick: () => navigator.clipboard.writeText(url).then(() => toast("URL copied")) }, "Copy URL"), h("button", { class: "btn d", style: "padding:4px 8px", onclick: async () => { if (confirm("Delete this file? Pages using it will lose the image.") && await ok(sb.storage.from("media").remove([path]), "Deleted")) media(); } }, "Delete"))); }));
 }
+async function contactAdmin() {
+  const { data } = await sb.from("site_settings").select("value").eq("key", "contact").maybeSingle(); const v = (data && data.value) || {};
+  let links = J(v.links).map(l => ({ type: l.type || "website", label: l.label || "", url: l.url || "" })); const c = v.consult || {};
+  const box = h("div"), on = h("input", { type: "checkbox" }); on.checked = c.on !== false;
+  const ct = h("input", { value: c.title || "Book a Consultant" }), cx = h("input", { value: c.text || "" , placeholder: "Short line under the title" }), cb = h("input", { value: c.button || "" , placeholder: "Button text (optional)" });
+  const draw = () => box.replaceChildren(...links.map((l, i) => h("div", { class: "item", style: "flex-wrap:wrap" },
+    h("select", { style: "width:150px", "aria-label": "Platform", onchange: e => { l.type = e.target.value; } }, ...CFG.socials.map(([k, n]) => h("option", { value: k, selected: k === l.type }, n))),
+    h("input", { style: "flex:1;min-width:140px", placeholder: "Label (optional)", value: l.label, oninput: e => { l.label = e.target.value; } }),
+    h("input", { style: "flex:2;min-width:200px", placeholder: "Number, email or https:// link", value: l.url, oninput: e => { l.url = e.target.value; } }),
+    h("button", { class: "btn g", disabled: i === 0, onclick: () => { [links[i - 1], links[i]] = [links[i], links[i - 1]]; draw(); } }, "↑"), h("button", { class: "btn g", disabled: i === links.length - 1, onclick: () => { [links[i + 1], links[i]] = [links[i], links[i + 1]]; draw(); } }, "↓"), h("button", { class: "btn d", onclick: () => { links.splice(i, 1); draw(); } }, "✕"))));
+  draw();
+  main(h("div", { class: "top" }, h("h2", { style: "margin:0" }, "Contact & socials"), secToggle("contact")),
+    h("p", { class: "hint", style: "margin-bottom:12px" }, "Each entry shows its platform logo on the website. Clicking it opens the number, email or page directly. Phone: +8801…  ·  Email: name@site.com  ·  Others: the full https:// link."), box,
+    h("div", { class: "prev" }, h("button", { class: "btn g", onclick: () => { links.push({ type: "facebook", label: "", url: "" }); draw(); } }, "+ Add contact option")),
+    h("h3", null, "Book a Consultant"), h("div", { class: "item", style: "display:grid;gap:10px" }, h("label", { class: "chk" }, on, "Show the “Book a Consultant” option"), h("label", null, "Title", ct), h("label", null, "Text", cx), h("label", null, "Button text", cb)),
+    h("button", { class: "btn", style: "margin-top:14px", onclick: () => ok(sb.from("site_settings").upsert({ key: "contact", value: { links: links.filter(l => l.url.trim()), consult: { on: on.checked, title: ct.value.trim(), text: cx.value.trim(), button: cb.value.trim() } }, updated_at: new Date().toISOString() }), "Contact options saved") }, "Save contact options"));
+}
+
+async function footerAdmin() {
+  const { data } = await sb.from("site_settings").select("value").eq("key", "footer").maybeSingle(); const f = (data && data.value) || {};
+  const heading = h("input", { value: f.heading || "", placeholder: "Welcome to the world of Al Mubin" }), brand = h("input", { value: f.brand || "", placeholder: "Leave empty to use your logo or name" }), legal = h("input", { value: f.legal || "", placeholder: "© 2026 Al Mubin" }), note = h("input", { value: f.note || f.text || "", placeholder: "Small extra line (optional)" });
+  const dots = h("input", { type: "checkbox" }); dots.checked = f.show_dots !== false; const showBrand = h("input", { type: "checkbox" }); showBrand.checked = f.show_brand !== false;
+  const cols = [0, 1, 2].map(i => { const t = h("textarea", { placeholder: "Label | #/travel   or   Label | https://example.com", style: "min-height:130px" }); t.value = fmtLines((J(f.cols)[i]) || [], ["label", "url"]); return t; });
+  main(h("h2", null, "Footer"), h("p", { class: "hint", style: "margin-bottom:12px" }, "Leave the three link boxes empty to use the section list automatically. Links can be pages on this site (#/travel) or full web addresses, emails (mailto:) and phone numbers (tel:)."),
+    h("div", { style: "max-width:720px;display:grid;gap:12px" }, h("label", null, "Big heading", heading), h("label", null, "Big name at the bottom", brand), h("label", null, "Small print", legal), h("label", null, "Extra line", note),
+      h("label", { class: "chk" }, dots, "Show the animated dot strip"), h("label", { class: "chk" }, showBrand, "Show the big name / logo"),
+      h("div", { class: "row3" }, ...cols.map((t, i) => h("label", null, "Link column " + (i + 1), t))),
+      h("button", { class: "btn", style: "justify-self:start", onclick: () => { const cs = cols.map(t => parseLines(t.value, ["label", "url"]).filter(l => l.url)); ok(sb.from("site_settings").upsert({ key: "footer", value: { heading: heading.value.trim(), brand: brand.value.trim(), legal: legal.value.trim(), note: note.value.trim(), show_dots: dots.checked, show_brand: showBrand.checked, cols: cs.some(c => c.length) ? cs : [] }, updated_at: new Date().toISOString() }), "Footer saved"); } }, "Save footer")));
+}
+
+async function appearance() {
+  const { data } = await sb.from("site_settings").select("value").eq("key", "ui").maybeSingle(); const u = (data && data.value) || {};
+  const fr = h("iframe", { src: "index.html", title: "Preview" }), frame = h("div", { class: "frame", style: "width:min(100%,1100px)" }, fr);
+  const sl = (k, l, d, max) => { const out = h("b", null, (u[k] ?? d) + "px"), r = h("input", { type: "range", min: 0, max, value: u[k] ?? d, "aria-label": l, oninput: () => { out.textContent = r.value + "px"; u[k] = Number(r.value); } }); return h("label", null, h("span", null, l + "  ", out), r); };
+  main(h("h2", null, "Appearance"), h("p", { class: "hint", style: "margin-bottom:12px" }, "Set how round the corners are. 0 = square, higher = rounder."),
+    h("div", { style: "max-width:560px;display:grid;gap:16px" }, sl("r_img", "All images (photos, thumbnails, gallery)", 12, 60), sl("r_about", "About page portrait", 28, 80), sl("r_card", "Cards and boxes", 10, 40),
+      h("div", { class: "prev" }, h("button", { class: "btn", onclick: async () => { if (await ok(sb.from("site_settings").upsert({ key: "ui", value: { r_img: u.r_img ?? 12, r_about: u.r_about ?? 28, r_card: u.r_card ?? 10 }, updated_at: new Date().toISOString() }), "Saved")) fr.contentWindow.location.reload(); } }, "Save"), h("button", { class: "btn g", onclick: () => fr.contentWindow.location.reload() }, "Refresh preview"))), frame);
+}
+
 async function settings() {
-  const { data } = await sb.from("site_settings").select("value").eq("key", "footer").maybeSingle(); const t = h("input", { value: (data && data.value && data.value.text) || "" });
-  main(h("h2", null, "Settings"), h("div", { style: "max-width:520px;display:grid;gap:12px" }, h("label", null, "Footer small text", t), h("button", { class: "btn", style: "justify-self:start", onclick: () => ok(sb.from("site_settings").upsert({ key: "footer", value: { text: t.value }, updated_at: new Date().toISOString() }), "Saved") }, "Save"),
+  main(h("h2", null, "Settings"), h("div", { style: "max-width:520px;display:grid;gap:12px" }, h("p", { class: "hint" }, "The footer, logo, contact options and image corners now have their own pages in the left menu."),
     h("button", { class: "btn g", style: "justify-self:start", onclick: async () => { await sb.auth.signOut(); boot(); } }, "Sign out")));
 }
 
 /* ---------- shell ---------- */
-const MENU = [["dashboard", "Dashboard", dashboard], ["sections", "Sections (order & public/private)", sections], ["hero", "Hero & my photo", hero], ["brand", "Logo & name", branding], ["styles", "Text & fonts", textStyles], ["-"],
+const MENU = [["dashboard", "Dashboard", dashboard], ["sections", "Sections (order & public/private)", sections], ["hero", "Hero & my photo", hero], ["brand", "Logo & name", branding], ["styles", "Text & fonts", textStyles], ["appearance", "Appearance (image corners)", appearance], ["footer", "Footer", footerAdmin], ["contactadmin", "Contact & socials", contactAdmin], ["-"],
   ["profile", "About", profile], ["travel_places", "Travel", () => list("travel_places")], ["achievements", "Achievements", () => list("achievements")], ["memories", "Memories", () => list("memories")], ["journal_posts", "Journal", () => list("journal_posts")], ["companies", "Companies", () => list("companies")],
   ["guestbook", "Guest Book", guestbook], ["time_capsules", "Time Capsules", () => list("time_capsules")], ["hidden_items", "Hidden Room items", () => list("hidden_items")], ["hiddenpw", "Hidden Room password", hiddenPw], ["-"],
   ["messages", "Messages", messages], ["visits", "Visits", visits], ["media", "Media", media], ["settings", "Settings", settings]];
