@@ -12,9 +12,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,300..900&family=Inter+Tight:wght@300..800&family=Caveat:wght@400..700&family=Homemade+Apple&family=Lora:ital,wght@0,400..700;1,400&family=Special+Elite&display=swap" rel="stylesheet">
+<script>try{if(localStorage.getItem("introOn")==="1"&&!sessionStorage.getItem("intro"))document.documentElement.classList.add("intro-on")}catch(e){}</script>
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<div id="intro" aria-hidden="true"></div>
+<div id="gt" style="display:none"></div>
 <a class="skip" href="#page">Skip to content</a>
 <header id="nav"><a class="brand" id="brand" href="#/" aria-label="Home"></a><div class="r" id="navr"></div></header>
 <nav id="menu" aria-label="Main menu"></nav>

@@ -26,7 +26,6 @@ window.CFG = {
     { key: "hero.right", label: "Right word (MUBIN)", group: "Hero" },
     { key: "hero.kicker", label: "Supporting text (WELCOME TO THE WORLD)", group: "Hero" },
     { key: "hero.subtitle", label: "Subtitle (SIUUU)", group: "Hero" },
-    { key: "hero.timer", label: "Live 24-hour clock", group: "Hero" },
     { key: "brand.name", label: "Name in the top bar (when no logo)", group: "Top bar & menu" },
     { key: "menu.button", label: "Menu button", group: "Top bar & menu" },
     { key: "menu.item", label: "Menu links", group: "Top bar & menu" },
@@ -43,6 +42,7 @@ window.CFG = {
     T.push({ key: `page.${k}.intro`, label: `${label} page · intro`, group: "Page titles & intros" });
   });
   T.push(
+    { key: "guest.cover", label: "Guest book · cover title", group: "Section content" },
     { key: "about.name", label: "About · name", group: "Section content" },
     { key: "about.bio", label: "About · biography", group: "Section content" },
     { key: "about.lead", label: "About · headline", group: "Section content" },

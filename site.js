@@ -24,7 +24,7 @@ const enc = encodeURIComponent;
 const paras = t => String(t || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => h("p", null, p));
 const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
 const J = a => Array.isArray(a) ? a : [];
-const S = { sections: [], styles: {}, brand: {}, hero: {}, contact: {}, guest: {}, ui: {}, footer: null };
+const S = { sections: [], styles: {}, brand: {}, hero: {}, contact: {}, guest: {}, ui: {}, footer: null, anim: {}, cursor: {}, intro: {}, audio: {}, notfound: {} };
 const sec = k => S.sections.find(s => s.key === k) || { key: k, label: k, blurb: "" };
 const vis = () => S.sections.filter(s => s.visible).sort((a, b) => a.sort_order - b.sort_order);
 const titleOf = k => (CFG.sections.find(s => s.key === k) || {}).title || k;
@@ -68,7 +68,7 @@ function tone(f, d, g = .05, type = "sine", when = 0) {
   try { const a = ctx(), o = a.createOscillator(), v = a.createGain(), t0 = a.currentTime + when; o.type = type; o.frequency.value = f; v.gain.setValueAtTime(g, t0); v.gain.exponentialRampToValueAtTime(.0001, t0 + d); o.connect(v).connect(a.destination); o.start(t0); o.stop(t0 + d); } catch (e) {}
 }
 const SFX = {
-  flip() { noise(.22, { type: "highpass", f: 2500, g: .12 }); noise(.5, { f: 1200, sweep: 3, q: .7, g: .26, when: .05 }); noise(.18, { type: "lowpass", f: 700, g: .16, when: .52 }); },
+  flip() { flipSound(); },
   open() { noise(.9, { type: "lowpass", f: 650, sweep: .35, g: .34 }); tone(65, .7, .1, "triangle"); noise(.2, { type: "highpass", f: 3000, g: .08, when: .6 }); },
   scratch() { for (let i = 0; i < 7; i++) noise(.06, { type: "highpass", f: 3500 + i * 150, g: .09, when: i * .07 }); },
   thud() { tone(55, .7, .14, "triangle"); tone(110, .4, .06, "sine", .05); },
@@ -77,7 +77,20 @@ const SFX = {
   ding() { tone(660, .5, .05); tone(990, .6, .03, "sine", .08); },
   tick() { tone(1200, .04, .02); }
 };
-function setSnd() { const b = $("#snd"); if (!b) return; b.textContent = snd ? "Sound on" : "Sound off"; b.setAttribute("aria-pressed", String(snd)); }
+function setSnd() { const b = $("#snd"); if (!b) return; b.textContent = snd ? "Sounds on" : "Sounds off"; b.setAttribute("aria-pressed", String(snd)); }
+/* a paper page turn: lift click, a fluttering swish that sweeps from bright to dull, then a soft settle. A real recording can be supplied from the panel. */
+function flipSound() {
+  if (!snd || reduce) return;
+  const url = S.audio && safe(S.audio.flip_url); if (url) { try { const a = new Audio(url); a.volume = .85; a.play().catch(() => {}); } catch (e) {} return; }
+  try {
+    const a = ctx(), dur = .62, n = Math.floor(a.sampleRate * dur), b = a.createBuffer(1, n, a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) { const t = i / n, env = Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.15)), 1.4) * (1 - t * .35), fl = 1 + .4 * Math.sin(2 * Math.PI * 30 * t * dur) * (1 - t); let v = (Math.random() * 2 - 1) * env * fl; if (Math.random() < .004) v += (Math.random() * 2 - 1) * .9 * (1 - t); d[i] = v; }
+    const s = a.createBufferSource(), bp = a.createBiquadFilter(), hp = a.createBiquadFilter(), g = a.createGain();
+    bp.type = "bandpass"; bp.Q.value = .45; bp.frequency.setValueAtTime(4200, a.currentTime); bp.frequency.exponentialRampToValueAtTime(1100, a.currentTime + dur);
+    hp.type = "highpass"; hp.frequency.value = 500; g.gain.value = .5; s.buffer = b; s.connect(bp).connect(hp).connect(g).connect(a.destination); s.start();
+    noise(.05, { type: "highpass", f: 5000, g: .18 }); noise(.09, { type: "lowpass", f: 450, g: .22, when: dur - .1 }); tone(95, .12, .05, "sine", dur - .1);
+  } catch (e) {}
+}
 
 /* ---------- owner-editable text styles, image corners, fonts ---------- */
 function applyTE(root = document) {
@@ -93,25 +106,36 @@ function applyTE(root = document) {
 }
 function loadFonts() {
   const used = new Set(); Object.values(S.styles).forEach(s => s && s.font && CFG.fonts.includes(s.font) && used.add(s.font));
+  if (S.hero && S.hero.timer && CFG.fonts.includes(S.hero.timer.font)) used.add(S.hero.timer.font);
   if (!used.size) return;
   const fam = [...used].map(f => "family=" + enc(f).replace(/%20/g, "+")).join("&");
   document.head.append(h("link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?" + fam + "&display=swap" }));
 }
 function applyUI() {
   const u = S.ui || {}, r = document.documentElement.style, n = (v, d) => (typeof v === "number" && v >= 0 && v <= 80) ? v : d;
+  const th = ["editorial", "noir", "sand"].includes(u.theme) ? u.theme : "editorial"; document.documentElement.dataset.theme = th;
+  if (th === "sand") document.head.append(h("link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700;800&display=swap" }));
   r.setProperty("--r-img", n(u.r_img, 12) + "px"); r.setProperty("--r-card", n(u.r_card, 10) + "px"); r.setProperty("--r-about", n(u.r_about, 28) + "px");
 }
 
 /* ---------- reveal + blur-in typography ---------- */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .12 });
-const reveal = r => $$(".rv,.imgrv,.typo", r).forEach(e => { if (!e.classList.contains("in")) io.observe(e); });
-const TYPO = ".hs-head h2,.hs-head .blurb,h1.pt,.pghead .intro,.lead,.thead h1,.cohero h1,.cohero .tg,.cos h2,.coend h2,.tx p,.abtxt .pt";
+const reveal = r => $$(".rv,.imgrv,.drop", r).forEach(e => { if (!e.classList.contains("in")) io.observe(e); });
+let TRANSLATED = (localStorage.getItem("lang") || "original") !== "original";
+const TYPO_ALL = "h1,h2,h3,h4,p,li,.kick,.mr,.lead,.blurb,.endline,time,small,.cy,.ci,.cd,.no,.pl,.until,.facts2 b,.stats span,.costats span,.tl b";
+const TYPO_SKIP = ".paper,#menu,#nav,.stage,.vault,.tiles,.htimer,.modal,.bio,.msg,.sig,.note,.note2,.env,.cur,#intro,.marq,.hl,.title,.kick-h,.sub-h,.err,.sheet,form,button,a,.frame,.fbox,.nf,#consent,.amb";
+/* every text blurs in word by word as it scrolls into view (split lazily, only when it is about to be seen) */
+const tyIO = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; tyIO.unobserve(e.target); splitWords(e.target); }), { rootMargin: "0px 0px -4% 0px" });
+function splitWords(el) {
+  const text = el.textContent; el.setAttribute("aria-label", text); el.textContent = ""; el.classList.remove("tyw"); el.classList.add("typo");
+  let n = 0; text.split(/(\s+)/).forEach(tok => { if (!tok) return; if (/^\s+$/.test(tok)) { el.append(" "); return; } el.append(h("span", { class: "wd", "aria-hidden": "true", style: "--i:" + Math.min(n++, 26) }, tok)); });
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("in")));
+}
 function typo(root = document) {
-  if (reduce) return;
-  $$(TYPO, root).forEach(el => {
-    if (el.dataset.ty || el.children.length || !el.textContent.trim() || el.textContent.length > 420) return;
-    el.dataset.ty = "1"; const text = el.textContent; el.setAttribute("aria-label", text); el.textContent = ""; el.classList.add("typo");
-    text.split(/(\s+)/).forEach((tok, i) => { if (!tok) return; if (/^\s+$/.test(tok)) { el.append(" "); return; } el.append(h("span", { class: "wd", "aria-hidden": "true", style: "--i:" + Math.min(i / 2, 28) }, tok)); });
+  if (reduce || TRANSLATED || (S.anim && S.anim.typo === false)) return;
+  $$(TYPO_ALL, root).forEach(el => {
+    if (el.dataset.ty || el.children.length || !el.textContent.trim() || el.textContent.length > 700 || (el.closest && el.closest(TYPO_SKIP))) return;
+    el.dataset.ty = "0"; el.classList.add("tyw"); tyIO.observe(el);
   });
 }
 function countUp(el, n) {
@@ -142,38 +166,72 @@ const svgEl = (s, c) => { const d = h("div", { class: c }); d.innerHTML = s; ret
 const sealEl = () => { const seal = h("div", { class: "wseal" }); const u = safe(S.brand.seal_url); if (u) seal.append(h("img", { src: u, alt: "" })); else seal.innerHTML = LOCK; return seal; };
 
 /* ---------- top bar, menu ---------- */
+/* ---------- language (Google Translate is loaded only when a visitor picks a language) ---------- */
+const LANGS = [["original", "Original"], ["en", "English"], ["bn", "বাংলা"], ["ar", "العربية"], ["hi", "हिन्दी"], ["pt", "Português"], ["fr", "Français"], ["es", "Español"]];
+function langSelect() {
+  const cur = localStorage.getItem("lang") || "original";
+  const sel = h("select", { class: "lang", "aria-label": "Language", onchange: e => setLang(e.target.value) }, LANGS.map(([k, n]) => h("option", { value: k }, n)));
+  sel.value = cur; return sel;
+}
+function setLang(l) {
+  localStorage.setItem("lang", l); const host = location.hostname, past = "expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+  if (l === "original") { document.cookie = "googtrans=; " + past; document.cookie = "googtrans=; " + past + "; domain=" + host; }
+  else { const v = "/en/" + l; document.cookie = "googtrans=" + v + "; path=/"; document.cookie = "googtrans=" + v + "; path=/; domain=" + host; }
+  location.reload();
+}
+function initTranslate() {
+  const l = localStorage.getItem("lang"); if (!l || l === "original") return;
+  document.documentElement.lang = l; if (l === "ar") document.documentElement.dir = "rtl";
+  window.gtInit = () => { try { new google.translate.TranslateElement({ pageLanguage: "en", includedLanguages: "en,bn,ar,hi,pt,fr,es", autoDisplay: false }, "gt"); } catch (e) {} };
+  document.head.append(h("script", { src: "https://translate.google.com/translate_a/element.js?cb=gtInit" }));
+}
+
+/* ---------- top bar, minimal full-screen menu ---------- */
 function goTop() { lastSection = null; if (parse().name) location.hash = "#/"; else scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" }); }
 function buildNav() {
   const b = $("#brand"); b.replaceChildren(); b.onclick = e => { e.preventDefault(); toggleMenu(false); goTop(); };
   const logo = safe(S.brand.logo_url);
   if (logo) b.append(h("img", { src: logo, alt: S.brand.name || "Al Mubin", style: "height:" + (+S.brand.logo_h || 34) + "px" }));
   else b.append(h("span", { "data-te": "brand.name" }, S.brand.name || "Al Mubin"));
-  const r = $("#navr"); r.replaceChildren(h("button", { id: "snd", "aria-pressed": String(snd), onclick: () => { snd = !snd; localStorage.setItem("snd", snd ? "1" : "0"); setSnd(); SFX.ding(); } }));
-  setSnd();
+  const r = $("#navr"); r.replaceChildren();
+  if (S.ui.lang_off !== true) r.append(langSelect());
   if (S.sections.find(s => s.key === "contact" && s.visible)) r.append(h("a", { class: "pill", href: "#/contact" }, "Contact"));
-  r.append(h("button", { class: "pill dk", id: "menubtn", "aria-expanded": "false", "aria-controls": "menu", "data-te": "menu.button", onclick: () => toggleMenu(true) }, h("span", { class: "bars", "aria-hidden": "true" }, h("i"), h("i")), "Menu"));
+  r.append(h("button", { class: "pill dk", id: "menubtn", "aria-expanded": "false", "aria-controls": "menu", "data-te": "menu.button", onclick: e => toggleMenu(true, e.currentTarget) }, h("span", { class: "bars", "aria-hidden": "true" }, h("i"), h("i")), "Menu"));
 }
 function buildMenu() {
-  const m = $("#menu"), items = [{ k: "", label: "Home", blurb: "Back to the very start." }, ...vis().map(s => ({ k: s.key, label: s.label, blurb: s.blurb || "" }))];
-  const info = h("div", { class: "mi" }, h("p", { class: "kick" }, "WHERE TO?"), h("p", { class: "mb" }, items[0].blurb), h("p", { class: "mh" }, "Press Esc to close"));
-  const show = it => { $(".mb", info).textContent = it.blurb; };
-  const list = h("div", { class: "ml" }, items.map((it, i) => h("a", { href: "#/" + it.k, "data-te": "menu.item", style: "--i:" + i, onmouseenter: () => show(it), onfocus: () => show(it), onclick: e => { e.preventDefault(); pickMenu(it.k, e.currentTarget); } }, h("span", { class: "n" }, String(i).padStart(2, "0")), h("span", { class: "t" }, it.label))));
+  const m = $("#menu"), items = [{ k: "", label: "Home" }, ...vis().map(s => ({ k: s.key, label: s.label }))];
+  const list = h("div", { class: "ml" }, items.map((it, i) => h("a", { href: "#/" + it.k, style: "--i:" + i, onclick: e => { e.preventDefault(); pickMenu(it.k, e.currentTarget); } }, h("span", { class: "n" }, String(i).padStart(2, "0")), h("span", { class: "mk" }, h("span", { class: "t", "data-te": "menu.item" }, it.label)))));
   const soc = socialLinks(false);
-  m.replaceChildren(h("button", { class: "pill x", onclick: () => toggleMenu(false) }, "Close"), h("div", { class: "mgrid" }, list, info), soc.length ? h("div", { class: "msoc" }, soc) : null);
+  m.replaceChildren(h("button", { class: "pill x", onclick: () => toggleMenu(false) }, "Close"), h("div", { class: "mblob", "aria-hidden": "true" }), list,
+    h("div", { class: "mfoot" }, h("div", { class: "msoc" }, soc), h("div", { class: "mctl" }, h("button", { class: "mini", id: "snd", "aria-pressed": String(snd), onclick: () => { snd = !snd; localStorage.setItem("snd", snd ? "1" : "0"); setSnd(); SFX.ding(); } }, "Sounds on"), h("span", { class: "mh" }, "Esc to close"))));
+  setSnd();
 }
 function pickMenu(k, a) {
   const m = $("#menu"); SFX.tick(); if (a) a.classList.add("picked"); m.classList.add("go");
-  setTimeout(() => { toggleMenu(false); if (!k) goTop(); else if (location.hash === "#/" + k) route(); else location.hash = "#/" + k; }, reduce ? 0 : 420);
+  setTimeout(() => { toggleMenu(false); if (!k) goTop(); else if (location.hash === "#/" + k) route(); else location.hash = "#/" + k; }, reduce ? 0 : 520);
 }
-function toggleMenu(on) { const m = $("#menu"); if (!m) return; m.classList.toggle("on", on); if (!on) { m.classList.remove("go"); $$(".picked", m).forEach(a => a.classList.remove("picked")); } const b = $("#menubtn"); if (b) b.setAttribute("aria-expanded", String(on)); if (on) { SFX.tick(); const x = $("#menu .x"); if (x) x.focus(); } document.body.classList.toggle("noscroll", on); }
-addEventListener("keydown", e => { if (e.key === "Escape") toggleMenu(false); });
+function toggleMenu(on, btn) {
+  const m = $("#menu"); if (!m) return;
+  if (on) { const bb = btn || $("#menubtn"); if (bb) { const r = bb.getBoundingClientRect(); m.style.setProperty("--ox", (r.left + r.width / 2) + "px"); m.style.setProperty("--oy", (r.top + r.height / 2) + "px"); } }
+  m.classList.toggle("on", on);
+  if (!on) { m.classList.remove("go"); $$(".picked", m).forEach(a => a.classList.remove("picked")); }
+  const b = $("#menubtn"); if (b) b.setAttribute("aria-expanded", String(on));
+  if (on) { SFX.tick(); const x = $("#menu .x"); if (x) x.focus(); }
+  document.body.classList.toggle("noscroll", on);
+}
+addEventListener("keydown", e => { if (e.key === "Escape") { toggleMenu(false); $$(".modal").forEach(m => m.remove()); } });
 
 /* ---------- hero: name between photo and cut-out, live 24-hour clock ---------- */
-function startClock(el, tz) {
-  const opt = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }; let f, zone = tz || "Asia/Dhaka";
-  try { f = new Intl.DateTimeFormat("en-GB", { ...opt, timeZone: zone }); } catch (e) { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; f = new Intl.DateTimeFormat("en-GB", opt); }
-  const t = h("b", null, ""); el.replaceChildren(t, h("small", null, zone.split("/").pop().replace(/_/g, " ") + " · 24h"));
-  const tick = () => { t.textContent = f.format(new Date()); }; tick(); setInterval(() => { if (document.body.contains(el)) tick(); }, 1000);
+function startClock(el, c) {
+  const opt = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }; if (c.secs !== false) opt.second = "2-digit"; let f;
+  try { f = new Intl.DateTimeFormat("en-GB", { ...opt, timeZone: c.tz || "Asia/Dhaka" }); } catch (e) { f = new Intl.DateTimeFormat("en-GB", opt); }
+  const t = h("b", null, ""); el.replaceChildren(t); const tick = () => { t.textContent = f.format(new Date()); }; tick(); setInterval(() => { if (document.body.contains(el)) tick(); }, 1000);
+}
+function applyClock() {
+  const el = $(".htimer"); if (!el) return; const c = (S.hero && S.hero.timer) || {}, d = dev();
+  el.style.fontFamily = c.font ? "'" + c.font + "',system-ui,sans-serif" : ""; el.style.color = c.color || ""; el.style.fontWeight = c.weight || "";
+  el.style.fontSize = (c.size && c.size[d]) ? c.size[d] + "px" : ""; el.dataset.pos = c.pos || "top-left";
+  const x = (c.x && c.x[d]) || 0, y = (c.y && c.y[d]) || 0; el.style.translate = (x || y) ? x + "px " + y + "px" : "";
 }
 function buildHero() {
   const c = S.hero || {}, hero = $("#hero"); hero.replaceChildren(h("div", { class: "fade" }));
@@ -186,10 +244,10 @@ function buildHero() {
   hero.append(t);
   if (fg) hero.append(h("img", { class: "hl fg", src: fg, alt: "Al Mubin" }));
   hero.append(h("div", { class: "shade" }), h("div", { class: "kick-h", "data-te": "hero.kicker" }, c.kicker || ""), h("div", { class: "sub-h", "data-te": "hero.subtitle" }, c.subtitle || ""), h("div", { class: "cue", "aria-hidden": "true" }));
-  if (!c.timer || c.timer.on !== false) { const ck = h("div", { class: "htimer", "data-te": "hero.timer", role: "timer", "aria-label": "Current time" }); hero.append(ck); startClock(ck, c.timer && c.timer.tz); }
+  if (!c.timer || c.timer.on !== false) { const ck = h("div", { class: "htimer", role: "timer", "aria-label": "Current time" }); hero.append(ck); startClock(ck, c.timer || {}); }
   setHeroVars();
 }
-function setHeroVars() { const t = $("#title"); if (!t) return; const d = (S.hero || {})[dev()] || {}; t.style.setProperty("--size", d.size || 18); t.style.setProperty("--gap", d.gap || 3); t.style.setProperty("--y", d.y || 0); }
+function setHeroVars() { const t = $("#title"); if (!t) return; const d = (S.hero || {})[dev()] || {}; t.style.setProperty("--size", d.size || 18); t.style.setProperty("--gap", d.gap || 3); t.style.setProperty("--y", d.y || 0); applyClock(); }
 function scrollHero() {
   if ($("#home").style.display === "none") return;
   const t = $("#title"); if (!t) return; const [w1, w2] = t.children; if (!w1) return;
@@ -205,9 +263,16 @@ const travelRow = p => h("a", { class: "trw rv", href: "#/travel/" + enc(p.slug 
   h("div", { class: "tl1" }, h("span", { class: "pl", "data-te": "travel.place" }, p.place || ""), h("small", null, fd(p.visited_on, { month: "long", year: "numeric" }))),
   h("div", { class: "tl2" }, h("h3", { "data-te": "travel.cardTitle" }, p.title), p.description && h("p", { "data-te": "travel.desc" }, p.description), h("span", { class: "mr" }, readMin(p.description) + " MIN READ · SEE MORE →")),
   h("div", { class: "th" }, pic(p.cover_url, p.title) || h("div", { class: "ph0" })));
-const certEl = r => h("article", { class: "cert rv" }, svgEl(LAUREL, "seal"), h("div", null,
-  h("p", { class: "cy" }, [r.achieved_on ? fd(r.achieved_on, { month: "long", year: "numeric" }) : "", r.category].filter(Boolean).join(" · ")),
-  h("h3", { "data-te": "ach.title" }, r.title), r.issuer && h("p", { class: "ci" }, "Awarded by " + r.issuer), r.description && h("p", { class: "cd", "data-te": "ach.text" }, r.description), pic(r.image_url, r.title)));
+const FR = ["f0", "f1", "f2", "f3"], SW = [-1.2, .9, -.6, 1.4];
+const frameEl = (r, i) => h("button", { class: "frame rv " + FR[i % 4], style: "--sw:" + SW[i % 4] + "deg", "aria-label": r.title, onclick: () => openFrame(r) },
+  h("span", { class: "wire", "aria-hidden": "true" }), h("span", { class: "nail", "aria-hidden": "true" }),
+  h("span", { class: "fr" }, h("span", { class: "mat" }, pic(r.image_url, r.title) || svgEl(LAUREL, "fi")), h("span", { class: "plate" }, h("b", { "data-te": "ach.title" }, r.title), h("small", null, [r.achieved_on ? r.achieved_on.slice(0, 4) : "", r.category].filter(Boolean).join(" · ")))));
+function openFrame(r) {
+  const m = h("div", { class: "modal dim", role: "dialog", "aria-label": r.title });
+  const box = h("div", { class: "fbox" }, h("button", { class: "x", "aria-label": "Close", onclick: () => m.remove() }, "✕"), pic(r.image_url, r.title) || svgEl(LAUREL, "fi big"),
+    h("div", { class: "fi2" }, h("p", { class: "kick" }, [r.achieved_on ? fd(r.achieved_on, { month: "long", year: "numeric" }) : "", r.category].filter(Boolean).join(" · ").toUpperCase()), h("h2", null, r.title), r.issuer && h("p", { class: "ci" }, "Awarded by " + r.issuer), r.description && h("p", { "data-te": "ach.text" }, r.description)));
+  m.append(box); m.onclick = e => { if (e.target === m) m.remove(); }; document.body.append(m); SFX.tick(); applyTE(m);
+}
 const NOTE = ["#fff3a8", "#ffd6e0", "#cfe8ff", "#d4f5c9", "#ffe0b5"], ROT = [-2.5, 1.8, -1.2, 2.6, -1.8, 1];
 const noteEl = (r, i) => h("article", { class: "note rv", style: "--nc:" + NOTE[i % 5] + ";--r:" + ROT[i % 6] + "deg" },
   safe(r.image_url) && h("div", { class: "ph" }, pic(r.image_url, r.title)), h("time", null, fd(r.memory_date)), h("h3", { "data-te": "memory.text" }, r.title), r.description && h("p", { "data-te": "memory.text" }, r.description));
@@ -261,15 +326,15 @@ const PREVIEW = {
   async about(b) {
     const p = await q(sb.from("profile").select("name,headline,bio,photo_url").eq("id", 1).maybeSingle()); if (!p) { b.replaceChildren(empty("Coming soon.")); return; }
     const bio = p.bio || "", cut = bio.length > 380;
-    b.replaceChildren(h("div", { class: "abt" }, h("div", { class: "abphoto rv" }, pic(p.photo_url, p.name) || h("div")), h("div", { class: "abtxt" }, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(cut ? bio.slice(0, 380).trim() + "…" : bio, "about.bio"), cut && h("a", { class: "inl", href: "#/about" }, "See more…"))));
+    b.replaceChildren(h("div", { class: "abt" }, h("div", { class: "abphoto drop" }, pic(p.photo_url, p.name) || h("div")), h("div", { class: "abtxt" }, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(cut ? bio.slice(0, 380).trim() + "…" : bio, "about.bio"), cut && h("a", { class: "inl", href: "#/about" }, "See more…"))));
   },
   async travel(b) {
     const r = await q(sb.from("travel_places").select("id,title,place,slug,visited_on,cover_url,description").order("sort_order").order("visited_on", { ascending: false }).limit(3));
     b.replaceChildren(r.length ? h("div", { class: "trows" }, r.map(travelRow)) : empty("The first trip will appear here."));
   },
   async achievements(b) {
-    const r = await q(sb.from("achievements").select("*").order("sort_order").order("achieved_on", { ascending: false }).limit(3));
-    b.replaceChildren(r.length ? h("div", { class: "certs" }, r.map(certEl)) : empty("Nothing here yet."));
+    const r = await q(sb.from("achievements").select("*").order("sort_order").order("achieved_on", { ascending: false }).limit(4));
+    b.replaceChildren(r.length ? h("div", { class: "wall" }, r.map(frameEl)) : empty("Nothing here yet."));
   },
   async memories(b) {
     const r = await q(sb.from("memories").select("*").order("sort_order").order("memory_date", { ascending: false }).limit(3));
@@ -292,10 +357,11 @@ const PREVIEW = {
   async contact(b) { const soc = socialLinks(false); b.replaceChildren(h("p", { class: "lead", "data-te": "contact.text" }, "Have a project, a question or just want to say hi? Write to me."), soc.length ? h("div", { class: "socrow" }, soc) : null, h("div", { style: "margin-top:22px" }, consultBtn())); }
 };
 
+const marquee = () => { const words = vis().map(s => s.label.toUpperCase()); const row = () => h("div", { class: "mrow", "aria-hidden": "true" }, words.flatMap(w => [h("span", null, w), h("i", null, "✦")])); return h("div", { class: "marq", "aria-hidden": "true" }, h("div", { class: "mt" }, row(), row())); };
 function buildHome() {
-  const box = $("#sections"); box.replaceChildren();
+  const box = $("#sections"); box.replaceChildren(); if (S.anim.marquee !== false && vis().length) box.append(marquee());
   vis().forEach((s, i) => {
-    const el = h("section", { class: "hs", id: "s-" + s.key, "data-key": s.key },
+    const el = h("section", { class: "hs" + (S.anim.off && S.anim.off[s.key] ? " noanim" : ""), id: "s-" + s.key, "data-key": s.key },
       h("div", { class: "hs-head" }, h("div", null, h("p", { class: "kick", "data-te": "sec." + s.key + ".kick" }, String(i + 1).padStart(2, "0") + " — " + s.label.toUpperCase()), h("h2", { "data-te": "sec." + s.key + ".title" }, titleOf(s.key))), h("p", { class: "blurb", "data-te": "sec." + s.key + ".desc" }, s.blurb || "")),
       h("div", { class: "hs-body" }), s.key === "guestbook" ? null : h("a", { class: "more", href: "#/" + s.key, "data-te": "sec." + s.key + ".more" }, "See more", h("span", { "aria-hidden": "true" }, "→")));
     box.append(el); lazy.observe(el);
@@ -358,7 +424,7 @@ const PAGES = {
     const p = await q(sb.from("profile").select("*").eq("id", 1).maybeSingle()); if (!p) { hasHead("about", box); box.append(empty("Coming soon.")); return; }
     const facts = J(p.facts).filter(f => f.label || f.value).map(f => h("div", { class: "fc rv" }, h("small", null, f.label || ""), h("b", null, f.value || "")));
     box.append(h("div", { class: "abt full" },
-      h("div", { class: "abphoto rv" }, pic(p.photo_url, p.name) || h("div")),
+      h("div", { class: "abphoto drop" }, pic(p.photo_url, p.name) || h("div")),
       h("div", { class: "abtxt" }, h("p", { class: "kick" }, "ABOUT"), h("h1", { class: "pt", "data-te": "about.name" }, p.name || "About"), p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(p.bio || "", "about.bio"),
         h("div", { class: "endline" }, "SCROLL DOWN TO REACH THE END"), facts.length ? h("div", { class: "facts2" }, facts) : null)));
   },
@@ -390,9 +456,7 @@ const PAGES = {
     const yrs = r.map(x => x.achieved_on && +x.achieved_on.slice(0, 4)).filter(Boolean), span = yrs.length ? Math.max(...yrs) - Math.min(...yrs) + 1 : 0;
     const cats = new Set(r.map(x => x.category).filter(Boolean)).size;
     const st = h("div", { class: "stats" }); [[r.length, "Achievements"], [span, "Years of milestones"], [cats, "Categories"]].filter(x => x[0]).forEach(([n, l]) => { const b = h("b", null, "0"); st.append(h("div", null, b, h("span", null, l))); countUp(b, n); });
-    box.append(st);
-    const groups = []; r.forEach(x => { const y = x.achieved_on ? x.achieved_on.slice(0, 4) : "—"; const g = groups[groups.length - 1]; if (g && g.y === y) g.items.push(x); else groups.push({ y, items: [x] }); });
-    groups.forEach(g => box.append(h("div", { class: "ach" }, h("div", { class: "yr" }, g.y), h("div", null, g.items.map(certEl)))));
+    box.append(st, h("div", { class: "wall" }, r.map(frameEl)));
   },
 
   async memories(box) {
@@ -493,14 +557,24 @@ function showHome() {
   home.style.display = ""; page.style.display = "none"; page.classList.remove("bleed"); document.title = "Al Mubin — Personal Universe";
   const t = lastSection && $("#s-" + lastSection); lastSection = null; if (t) t.scrollIntoView(); else scrollTo(0, 0); scrollHero();
 }
+const badPath = () => /^https?:$/.test(location.protocol) && !["/", "/index.html", ""].includes(location.pathname);
+function renderNotFound() {
+  home.style.display = "none"; page.style.display = "block"; page.classList.remove("bleed"); scrollTo(0, 0); document.title = "Page not found — Al Mubin";
+  const n = S.notfound || {}, d = [1, 2, 3].includes(+n.design) ? +n.design : 1, title = n.title || "Page not found", text = n.text || "The page you are looking for has moved, is private, or never existed.", btn = n.button || "Back to home";
+  const art = d === 1 ? h("p", { class: "nf4", "aria-hidden": "true" }, "404") : d === 2 ? h("div", { class: "orbit", "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("b", null, "404")) : h("div", { class: "nfnote", "aria-hidden": "true" }, h("span", { class: "tape" }), h("p", { class: "nfh" }, "Oops… nothing here"), h("small", null, "404"));
+  page.replaceChildren(h("div", { class: "nf nf" + d }, art, h("h1", { class: "nft" }, title), h("p", { class: "nfp" }, text), h("a", { class: "btn dk", href: "#/" }, btn)));
+  applyTE(page); typo(page); reveal(page);
+}
 function route() {
-  page.classList.remove("bleed"); toggleMenu(false);
+  page.classList.remove("bleed", "noanim"); toggleMenu(false);
   const { name, arg } = parse();
   try {
+    if (badPath() || name === "__404") { renderNotFound(); return; }
     if (!name) { showHome(); return; }
     const s = S.sections.find(x => x.key === name);
-    if (!PAGES[name] || !s || !s.visible) { if (location.hash !== "#/") location.replace("#/"); else showHome(); return; }
+    if (!PAGES[name] || !s || !s.visible) { renderNotFound(); return; }
     lastSection = name; home.style.display = "none"; page.style.display = "block"; scrollTo(0, 0);
+    if (S.anim.off && S.anim.off[name]) page.classList.add("noanim");
     document.title = s.label + " — Al Mubin";
     const box = h("div", { class: "pg" }); page.replaceChildren(box);
     if (!(name === "companies" && arg)) box.append(h("a", { class: "back", href: arg ? "#/" + name : "#/", "data-te": "back.button" }, "← Previous page"));
@@ -510,10 +584,10 @@ function route() {
   } catch (e) { console.error(e); page.style.display = "block"; home.style.display = "none"; page.replaceChildren(failBox()); }
 }
 function navigate() {
-  clearTimeout(navTimer); const w = $("#wipe");
-  if (reduce) { route(); return; }
-  w.classList.add("on");
-  navTimer = setTimeout(() => { try { route(); } finally { setTimeout(() => w.classList.remove("on"), 140); } }, 620);
+  clearTimeout(navTimer); const w = $("#wipe"), mode = (S.anim && S.anim.transition) || "slices";
+  if (reduce || mode === "none") { route(); return; }
+  w.classList.toggle("fade", mode === "fade"); w.classList.add("on");
+  navTimer = setTimeout(() => { try { route(); } finally { setTimeout(() => w.classList.remove("on"), 140); } }, mode === "fade" ? 380 : 620);
   setTimeout(() => w.classList.remove("on"), 3500);
 }
 addEventListener("hashchange", navigate);
@@ -522,24 +596,70 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 /* ---------- footer (fully editable from the panel) ---------- */
 function buildFooter() {
   const f = $("#footer"), v = vis(), logo = safe(S.brand.logo_url), F = S.footer || {}, name = S.brand.name || "Al Mubin";
-  const def = [v.slice(0, 4), v.slice(4, 7), v.slice(7)].map(a => a.map(s => ({ label: s.label, url: "#/" + s.key })));
-  const cols = J(F.cols).length ? F.cols : def;
-  const col = items => h("nav", { "aria-label": "Footer links" }, J(items).map(l => { const href = cleanHref(l.url); return href ? h("a", { href, target: /^https?:/.test(href) ? "_blank" : null, rel: "noopener", "data-te": "footer.links" }, l.label || l.url) : null; }));
+  const def = v.slice(0, 6).map(s => ({ label: s.label, url: "#/" + s.key })), custom = J(F.cols).flat().filter(l => l && l.url), links = custom.length ? custom : def;
   const brandTxt = F.brand || name.toUpperCase();
-  f.replaceChildren(F.show_dots === false ? null : h("div", { class: "dots", "aria-hidden": "true" }, h("div", { class: "dots__l" })),
-    h("div", { class: "sf__in" }, h("div", { class: "sf__top" }, h("h2", { "data-te": "footer.heading" }, F.heading || "Welcome to the world of " + name), cols.slice(0, 3).map(col)),
+  f.replaceChildren(F.show_dots === true ? h("div", { class: "dots", "aria-hidden": "true" }, h("div", { class: "dots__l" })) : null,
+    h("div", { class: "sf__in" }, h("div", { class: "sf__top" }, h("h2", { "data-te": "footer.heading" }, F.heading || "Welcome to the world of " + name),
+      h("nav", { "aria-label": "Footer links" }, links.map(l => { const href = cleanHref(l.url); return href ? h("a", { href, target: /^https?:/.test(href) ? "_blank" : null, rel: "noopener", "data-te": "footer.links" }, l.label || l.url) : null; }))),
       F.show_brand === false ? null : h("a", { class: "sf__brand", href: "#/", "aria-label": "Home", "data-te": "footer.brand", onclick: e => { e.preventDefault(); goTop(); } }, logo && !F.brand ? h("img", { src: logo, alt: name }) : brandTxt),
       h("div", { class: "sf__legal", "data-te": "footer.legal" }, h("p", null, F.legal || "© " + new Date().getFullYear() + " " + name), F.note ? h("span", null, F.note) : null)));
 }
 
 /* ---------- consent-based visit note ---------- */
-function track() {
+async function track() {
   if (sessionStorage.getItem("tracked")) return; sessionStorage.setItem("tracked", "1");
-  fetch(CFG.url + "/functions/v1/track-visit", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", apikey: CFG.key }, body: JSON.stringify({ path: location.pathname + location.hash, referrer: document.referrer, language: navigator.language, screen: screen.width + "x" + screen.height, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }) }).catch(() => {});
+  let model = ""; try { const v = await navigator.userAgentData.getHighEntropyValues(["model"]); model = v.model || ""; } catch (e) {}
+  let sid = sessionStorage.getItem("sid"); if (!sid) { sid = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); sessionStorage.setItem("sid", sid); }
+  const u = new URLSearchParams(location.search), utm = {}; ["utm_source", "utm_medium", "utm_campaign"].forEach(k => { if (u.get(k)) utm[k] = u.get(k); });
+  fetch(CFG.url + "/functions/v1/track-visit", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", apikey: CFG.key }, body: JSON.stringify({ path: location.pathname + location.hash, referrer: document.referrer, language: navigator.language, screen: screen.width + "x" + screen.height, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, model, session: sid, utm: Object.keys(utm).length ? utm : null }) }).catch(() => {});
 }
 function consent() {
   const c = localStorage.getItem("consent");
   if (c === "1") track(); else if (c === null) { $("#consent").style.display = "block"; $("#cy").onclick = () => { localStorage.setItem("consent", "1"); $("#consent").style.display = "none"; track(); }; $("#cn").onclick = () => { localStorage.setItem("consent", "0"); $("#consent").style.display = "none"; }; }
+}
+
+/* ---------- animation control, effects, cursor, intro, ambient sound ---------- */
+function applyAnim() {
+  const a = S.anim || {}, r = document.documentElement.style, sp = Math.min(3, Math.max(.3, +a.speed || 1)), it = a.intensity == null ? 1 : Math.min(2, Math.max(0, +a.intensity));
+  r.setProperty("--spd", String(1 / sp)); r.setProperty("--int", String(it)); if (a.off_all) document.documentElement.classList.add("noanim");
+}
+function initFX() {
+  const a = S.anim || {};
+  if (a.progress !== false) { const bar = h("div", { id: "prog", "aria-hidden": "true" }); document.body.append(bar); const up = () => { const m = document.documentElement.scrollHeight - innerHeight; bar.style.transform = "scaleX(" + (m > 0 ? Math.min(1, scrollY / m) : 0) + ")"; }; addEventListener("scroll", () => requestAnimationFrame(up), { passive: true }); up(); }
+  if (reduce || matchMedia("(pointer:coarse)").matches) return;
+  let mag = null, tl = null;
+  document.addEventListener("pointermove", e => {
+    const t = e.target.closest && e.target.closest(".btn,.pill,.more,.viewall");
+    if (a.magnetic !== false && t && !t.dataset.te) { const r = t.getBoundingClientRect(); t.style.translate = (e.clientX - (r.left + r.width / 2)) * .25 + "px " + (e.clientY - (r.top + r.height / 2)) * .35 + "px"; mag = t; } else if (mag) { mag.style.translate = ""; mag = null; }
+    const c = e.target.closest && e.target.closest(".ccard,.fc,.consult,.svc div,.soc,.tl div");
+    if (a.tilt !== false && c) { const r = c.getBoundingClientRect(), px = (e.clientX - r.left) / r.width - .5, py = (e.clientY - r.top) / r.height - .5; c.style.transform = "perspective(900px) rotateX(" + (-py * 6) + "deg) rotateY(" + (px * 8) + "deg)"; tl = c; } else if (tl) { tl.style.transform = ""; tl = null; }
+  }, { passive: true });
+}
+function initCursor() {
+  const c = S.cursor || {}; if (!c.style || c.style === "none" || reduce || !matchMedia("(pointer:fine)").matches) return;
+  const el = h("div", { class: "cur cur-" + c.style, "aria-hidden": "true", style: "--cc:" + (/^#[0-9a-f]{6}$/i.test(c.color) ? c.color : "#ffffff") + ";--cs:" + Math.min(120, Math.max(8, +c.size || 36)) + "px" }, h("span", { class: "curt" }));
+  document.body.append(el); document.body.classList.add("hascur"); let x = innerWidth / 2, y = innerHeight / 2, tx = x, ty = y, on = false;
+  addEventListener("pointermove", e => { tx = e.clientX; ty = e.clientY; if (!on) { el.classList.add("on"); on = true; } const t = e.target.closest ? e.target.closest("a,button,[data-cursor],img,input,textarea,select") : null, img = !!t && t.tagName === "IMG";
+    el.classList.toggle("hov", !!t && !img); el.classList.toggle("img", img); el.firstChild.textContent = img ? "View" : (t && t.dataset && t.dataset.cursor) || ""; }, { passive: true });
+  addEventListener("pointerdown", () => el.classList.add("dn")); addEventListener("pointerup", () => el.classList.remove("dn"));
+  document.addEventListener("pointerleave", () => { el.classList.remove("on"); on = false; });
+  (function loop() { const k = c.style === "dot" ? 1 : .18; x += (tx - x) * k; y += (ty - y) * k; el.style.transform = "translate3d(" + x + "px," + y + "px,0)"; requestAnimationFrame(loop); })();
+}
+function runIntro() {
+  const el = $("#intro"); if (!el) return; const c = S.intro || {};
+  try { localStorage.setItem("introOn", c.on ? "1" : "0"); } catch (e) {}
+  if (!c.on || reduce || sessionStorage.getItem("intro")) { el.remove(); document.documentElement.classList.remove("intro-on"); return; }
+  sessionStorage.setItem("intro", "1"); const dur = Math.min(8, Math.max(1, +c.duration || 2.4)), ok = x => /^#[0-9a-f]{6}$/i.test(x);
+  el.style.background = ok(c.bg) ? c.bg : "#1e2429"; el.style.color = ok(c.color) ? c.color : "#ffffff"; el.classList.add("show");
+  el.replaceChildren(safe(c.logo_url) ? h("img", { src: c.logo_url, alt: "", class: "ilogo" }) : null, h("div", { class: "itext", "aria-label": c.text || "AL MUBIN" }, [...(c.text || "AL MUBIN")].map((ch, i) => h("span", { "aria-hidden": "true", style: "--i:" + i }, ch === " " ? "\u00a0" : ch))), c.sub ? h("p", { class: "isub" }, c.sub) : null, h("div", { class: "ibar" }, h("i", { style: "animation-duration:" + dur + "s" })));
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => { el.remove(); document.documentElement.classList.remove("intro-on"); }, 900); }, dur * 1000);
+}
+function initAudio() {
+  const a = S.audio || {}; if (!safe(a.url)) return;
+  const au = new Audio(a.url); au.loop = true; au.preload = "none"; au.volume = Math.min(1, Math.max(0, a.volume == null ? .35 : +a.volume));
+  const btn = h("button", { class: "ambb", "aria-label": "Ambient sound", "aria-pressed": "false", onclick: () => { if (au.paused) au.play().then(() => { btn.classList.add("on"); btn.setAttribute("aria-pressed", "true"); }).catch(() => {}); else { au.pause(); btn.classList.remove("on"); btn.setAttribute("aria-pressed", "false"); } } }, h("span", { class: "eq", "aria-hidden": "true" }, h("i"), h("i"), h("i")), h("span", { class: "lbl" }, a.label || "Ambient"));
+  const vol = h("input", { type: "range", min: 0, max: 100, value: Math.round(au.volume * 100), "aria-label": "Volume", oninput: () => { au.volume = vol.value / 100; } });
+  document.body.append(h("div", { class: "amb" }, btn, vol));
 }
 
 /* ---------- boot ---------- */
@@ -548,9 +668,11 @@ async function boot() {
     const [sr, st] = await Promise.all([sb.from("sections").select("*").order("sort_order"), sb.from("site_settings").select("key,value")]);
     S.sections = sr.data || []; const m = Object.fromEntries((st.data || []).map(r => [r.key, r.value]));
     S.hero = m.hero || {}; S.brand = m.brand || {}; S.styles = m.styles || {}; S.footer = m.footer || null; S.contact = m.contact || {}; S.guest = m.guest || {}; S.ui = m.ui || {};
+    S.anim = m.anim || {}; S.cursor = m.cursor || {}; S.intro = m.intro || {}; S.audio = m.audio || {}; S.notfound = m.notfound || {};
   } catch (e) { console.error(e); }
   if (!S.sections.length) S.sections = CFG.sections.map((s, i) => ({ key: s.key, label: s.label, blurb: "", visible: true, sort_order: i }));
-  applyUI(); loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE();
+  applyUI(); applyAnim(); loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE();
+  initFX(); initCursor(); initAudio(); runIntro(); initTranslate();
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyTE(); setHeroVars(); scrollHero(); }, 120); });
   route(); consent();
 }
