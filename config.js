@@ -19,7 +19,8 @@ window.CFG = {
     ["achievements", "Achievements", "Moments worth marking"], ["memories", "Memories", "Pinned to the board"],
     ["journal", "Journal", "From my notebook"], ["companies", "Companies", "What I'm building"],
     ["guestbook", "Guest Book", "Say a few words"], ["hidden", "Hidden Room", "A door most people miss"],
-    ["capsule", "Time Capsule", "Letters to the future"], ["contact", "Contact", "Let's talk"]
+    ["capsule", "Time Capsule", "Letters to the future"], ["contact", "Contact", "Let's talk"],
+    ["collection", "Collection", "Pieces worth keeping"], ["favourites", "My Favourites", "A small museum of what I love"], ["timeline", "Timeline", "Year by year"]
   ];
   const T = [
     { key: "hero.left", label: "Left word (AL)", group: "Hero" },
@@ -51,6 +52,9 @@ window.CFG = {
     { key: "travel.desc", label: "Travel · description", group: "Section content" },
     { key: "contact.text", label: "Contact · text", group: "Section content" },
     { key: "capsule.note", label: "Time capsule · note text", group: "Section content" },
+    { key: "coll.title", label: "Collection · item name", group: "Section content" },
+    { key: "fav.title", label: "My Favourites · item title", group: "Section content" },
+    { key: "tl.note", label: "Timeline · photo note", group: "Section content" },
     { key: "travel.cardTitle", label: "Travel card · title", group: "Section content" },
     { key: "travel.place", label: "Travel · place name", group: "Section content" },
     { key: "travel.caption", label: "Travel · photo description", group: "Section content" },

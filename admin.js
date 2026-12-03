@@ -16,13 +16,43 @@ const slug = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\w\
 const safe = u => /^https?:\/\//i.test(u || "") ? u : "";
 const ok = async (p, msg) => { const { error, data } = await p; if (error) { toast(error.message || "Something went wrong", true); return null; } if (msg) toast(msg); return data ?? true; };
 const J = a => Array.isArray(a) ? a : [];
+let ACCESS = { role: "owner" };
+const canDo = (sec, lvl) => ACCESS.role === "owner" || (() => { const p = (ACCESS.permissions || {})[sec]; return lvl === "edit" ? p === "edit" || p === "full" : p === "full"; })();
 
 /* ---------- auth ---------- */
+const readPending = () => { try { return JSON.parse(localStorage.getItem("pendingInvite") || "null"); } catch (e) { return null; } };
+const inviteErr = m => /invalid_or_expired/.test(m) ? "This invitation is invalid, already used, or expired. Ask the owner for a new one." : /limit/.test(m) ? "The moderator limit has been reached." : /already/.test(m) ? "This account is already a moderator." : /owner_cannot/.test(m) ? "The owner account cannot be a moderator." : m;
+async function claim(p) { return sb.rpc("claim_invite", { p_token: p.token, p_name: p.name, p_phone: p.phone, p_address: p.address, p_ref: p.ref }); }
+const admin2Ready = () => new Promise(r => { let n = 0; const t = () => (window.ADMIN2 || n++ > 150) ? r() : setTimeout(t, 20); t(); });
 async function boot() {
-  const { data: { session } } = await sb.auth.getSession(); if (!session) return loginView();
+  await admin2Ready();
+  const inv = new URLSearchParams(location.search).get("invite");
+  const { data: { session } } = await sb.auth.getSession(); if (!session) return inv ? inviteView(inv) : loginView();
   const { data: aal } = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if (aal && aal.nextLevel === "aal2" && aal.currentLevel !== "aal2") return mfaView();
-  const { data, error } = await sb.rpc("am_i_admin"); if (error || !data) return denied(session); app();
+  const pend = readPending(); if (pend) { const r = await claim(pend); localStorage.removeItem("pendingInvite"); if (r.error && !/already/.test(r.error.message)) toast(inviteErr(r.error.message), true); }
+  const { data, error } = await sb.rpc("am_i_admin"); if (!error && data) { ACCESS = { role: "owner" }; return app(); }
+  const acc = await sb.rpc("my_access"); if (acc.data && acc.data.role === "moderator") { ACCESS = { role: "moderator", ...acc.data }; return app(); }
+  if (inv) return inviteView(inv);
+  return denied(session);
+}
+function inviteView(token) {
+  const n = h("div", { style: "color:var(--mut);min-height:1.4em", role: "status" });
+  const f = h("form", { class: "login", onsubmit: async e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f));
+    if (d.password !== d.password2) { n.textContent = "The two passwords don’t match."; return; }
+    n.textContent = "Creating your access…"; const info = { token, name: d.name, phone: d.phone, address: d.address, ref: d.ref };
+    let { data, error } = await sb.auth.signUp({ email: d.email, password: d.password });
+    if (error && /registered|exists/i.test(error.message)) { const r = await sb.auth.signInWithPassword({ email: d.email, password: d.password }); error = r.error; data = r.data; }
+    if (error) { n.textContent = error.message; return; }
+    if (data && data.session) { const r = await claim(info); if (r.error) { n.textContent = inviteErr(r.error.message); return; } history.replaceState(null, "", location.pathname); boot(); return; }
+    localStorage.setItem("pendingInvite", JSON.stringify(info)); n.textContent = "Almost done. Check your email to confirm your address, then sign in on this page.";
+  } }, h("h1", null, "Join as a moderator"), h("p", { style: "color:var(--mut)" }, "The site owner invited you. Fill in your details to create your access."),
+    h("label", null, "Full name", h("input", { name: "name", required: true, maxlength: 100 })), h("label", null, "Phone number", h("input", { name: "phone", type: "tel", required: true, maxlength: 40 })), h("label", null, "Email address", h("input", { name: "email", type: "email", required: true, autocomplete: "username" })),
+    h("label", null, "Address", h("input", { name: "address", required: true, maxlength: 300 })), h("label", null, "Reference link (a page or profile that vouches for you)", h("input", { name: "ref", type: "url", required: true, maxlength: 300, placeholder: "https://…" })),
+    h("label", null, "Password (12 or more characters)", h("input", { name: "password", type: "password", required: true, minlength: 12, autocomplete: "new-password" })), h("label", null, "Repeat the password", h("input", { name: "password2", type: "password", required: true, minlength: 12, autocomplete: "new-password" })),
+    h("button", { class: "btn" }, "Create my access"), h("button", { type: "button", class: "btn g", onclick: () => { history.replaceState(null, "", location.pathname); loginView(); } }, "I already confirmed my email — sign in"), n);
+  root.replaceChildren(f);
 }
 async function mfaView() {
   const { data } = await sb.auth.mfa.listFactors(); const fac = ((data && data.totp) || []).find(x => x.status === "verified");
@@ -69,13 +99,13 @@ async function shrink(file, maxW, type, quality) {
 
 /* ---------- section switch (public / private) ---------- */
 function secToggle(key, after) {
-  const b = h("button", { class: "btn g" }, "…");
-  const paint = v => { b.className = "btn " + (v ? "on" : "off"); b.textContent = v ? "● Public — click to make Private" : "○ Private (hidden from the site) — click to make Public"; b.dataset.v = v ? "1" : "0"; };
-  sb.from("sections").select("visible").eq("key", key).maybeSingle().then(({ data }) => paint(!data || data.visible));
-  b.onclick = async () => { const v = b.dataset.v !== "1"; if (await ok(sb.from("sections").update({ visible: v, updated_at: new Date().toISOString() }).eq("key", key), v ? "Section is now public" : "Section is now private and hidden")) { paint(v); if (after) after(v); } };
-  return b;
+  if (ACCESS.role !== "owner") return null;
+  const sel = h("select", { style: "width:auto", "aria-label": "Where this section appears" }, h("option", { value: "site" }, "● On the website"), h("option", { value: "hidden" }, "🔒 Inside the Hidden Room"), h("option", { value: "private" }, "○ Private (hidden everywhere)"));
+  sb.from("sections").select("visible,in_hidden").eq("key", key).maybeSingle().then(({ data }) => { sel.value = !data ? "site" : !data.visible ? "private" : data.in_hidden ? "hidden" : "site"; });
+  sel.onchange = async () => { const v = sel.value; if (await ok(sb.from("sections").update({ visible: v !== "private", in_hidden: v === "hidden", updated_at: new Date().toISOString() }).eq("key", key), v === "site" ? "Now on the website" : v === "hidden" ? "Moved into the Hidden Room" : "Now private")) { if (after) after(v); } };
+  return h("label", { style: "display:flex;gap:8px;align-items:center;color:var(--mut)" }, "Appears:", sel);
 }
-const SEC_OF = { travel_places: "travel", achievements: "achievements", memories: "memories", journal_posts: "journal", companies: "companies", time_capsules: "capsule", hidden_items: "hidden" };
+const SEC_OF = { travel_places: "travel", achievements: "achievements", memories: "memories", journal_posts: "journal", companies: "companies", time_capsules: "capsule", hidden_items: "hidden", collection_categories: "collection", collection_items: "collection", favourite_categories: "favourites", favourite_items: "favourites", timeline_entries: "timeline" };
 
 /* ---------- generic CRUD ---------- */
 const STATUS = ["idea", "building", "active", "paused", "exited"];
@@ -114,12 +144,12 @@ const dt = v => { if (!v) return ""; const d = new Date(v); return new Date(d - 
 const fmtLines = (arr, cols) => J(arr).map(o => cols.map(c => (o && o[c]) || "").join(" | ")).join("\n");
 const parseLines = (txt, cols) => String(txt || "").split("\n").map(s => s.trim()).filter(Boolean).map(s => { const p = s.split("|").map(x => x.trim()); const o = {}; cols.forEach((c, i) => { o[c] = p[i] || ""; }); return o; });
 
-function photosField(initial) {
+function photosField(initial, hint = true) {
   let rows = initial.map(p => ({ image_url: p.image_url, caption: p.caption || "" }));
   const box = h("div", { style: "display:grid;gap:10px" }), fi = h("input", { type: "file", accept: "image/*", multiple: true, style: "display:none" });
   const draw = () => {
     box.replaceChildren(...rows.map((r, i) => h("div", { class: "ph" }, h("img", { src: safe(r.image_url), alt: "" }),
-      h("div", { style: "display:grid;gap:6px" }, h("span", { class: "lay" }, "Photo " + (i + 1) + " — " + (i % 2 === 0 ? "picture on the RIGHT, text on the LEFT" : "picture on the LEFT, text on the RIGHT")),
+      h("div", { style: "display:grid;gap:6px" }, h("span", { class: "lay" }, "Photo " + (i + 1) + (hint ? " — " + (i % 2 === 0 ? "picture on the RIGHT, text on the LEFT" : "picture on the LEFT, text on the RIGHT") : "")),
         h("textarea", { style: "min-height:64px", placeholder: "Description for this photo", oninput: e => { r.caption = e.target.value; } }, r.caption)),
       h("div", { style: "display:grid;gap:6px" }, h("button", { type: "button", class: "btn g", disabled: i === 0, onclick: () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); } }, "↑"), h("button", { type: "button", class: "btn g", disabled: i === rows.length - 1, onclick: () => { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); } }, "↓"), h("button", { type: "button", class: "btn d", onclick: () => { rows.splice(i, 1); draw(); } }, "✕"))))); 
     if (!rows.length) box.append(h("p", { class: "hint" }, "No photos yet. Add photos below."));
@@ -132,11 +162,15 @@ function photosField(initial) {
 
 async function editor(table, row) {
   const cfg = T[table], isNew = !row; row = row || {};
+  await Promise.all(cfg.f.filter(f => f.t === "ref").map(async f => { const { data } = await sb.from(f.table).select("id," + f.label).order("sort_order"); f.refOpts = (data || []).map(r => [r.id, r[f.label]]); }));
   let photoRows = []; if (cfg.f.some(f => f.t === "photos") && !isNew) photoRows = (await sb.from("travel_photos").select("*").eq("place_id", row.id).order("sort_order")).data || [];
   if (cfg.capsule && !isNew) { const { data } = await sb.from("time_capsule_contents").select("*").eq("capsule_id", row.id).maybeSingle(); row = { ...row, message: (data && data.message) || "", attachments: (data && data.attachments) || [] }; }
   const parts = cfg.f.map(f => {
     const v = row[f.k]; let el, get, node;
     if (f.t === "bool") { el = h("input", { type: "checkbox" }); el.checked = isNew ? true : !!v; get = () => el.checked; node = h("label", { class: "chk" }, el, f.l); }
+    else if (f.t === "gallery") { const pg = photosField(J(v).map(x => ({ image_url: x && x.url, caption: x && x.caption })), false); get = () => pg.get().map(x => ({ url: x.image_url, caption: x.caption || "" })); node = h("label", null, f.l, pg.el); }
+    else if (f.t === "ref") { el = h("select", null, ...(f.refOpts || []).map(([k, n]) => h("option", { value: k }, n))); el.value = v || ((f.refOpts || [])[0] || [""])[0]; get = () => el.value || null; node = h("label", null, f.l + (f.req ? " *" : ""), el, (f.refOpts || []).length ? null : h("span", { class: "hint" }, "Add a category first, then come back.")); }
+    else if (f.t === "rating") { el = h("select", null, h("option", { value: "" }, "No rating"), ...[0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(x => h("option", { value: String(x) }, "★ ".repeat(Math.floor(x)) + (x % 1 ? "½ " : "") + "(" + x + ")"))); el.value = v == null ? "" : String(v); get = () => el.value === "" ? null : Number(el.value); node = h("label", null, f.l, el); }
     else if (f.t === "photos") { const p = photosField(photoRows); get = p.get; node = h("label", null, f.l, p.el); }
     else if (f.t === "lines") {
       el = h("textarea", { placeholder: f.hint || "" }); el.value = fmtLines(v, f.cols); get = () => parseLines(el.value, f.cols);
@@ -151,8 +185,9 @@ async function editor(table, row) {
       get = () => { let x = el.value.trim(); if (f.t === "color" || f.t === "select") return x; if (x === "") return null; if (f.t === "number") return Number(x); if (f.t === "datetime") return new Date(x).toISOString(); return x; };
       node = h("label", null, f.l + (f.req ? " *" : ""), f.t === "image" ? imageField(el) : el);
     }
-    return { f, get, node };
+    return { f, get, node, el };
   });
+  if (cfg.hook) cfg.hook(parts, row);
   const m = h("div", { class: "modal" });
   const form = h("form", { class: "sheet", onsubmit: async e => {
     e.preventDefault(); btn.disabled = true;
@@ -185,7 +220,7 @@ async function list(table) {
     return h("div", { class: "item" }, im ? h("img", { src: im, alt: "" }) : null, h("div", { class: "t" }, cfg.title(r), h("br"), h("small", null, cfg.sub ? cfg.sub(r) : "")),
       "published" in r ? h("button", { class: "btn " + (r.published ? "on" : "off"), title: "Show or hide this item", onclick: async () => { if (await ok(sb.from(table).update({ published: !r.published }).eq("id", r.id), r.published ? "Hidden" : "Published")) list(table); } }, r.published ? "Public" : "Private") : null,
       cfg.sort ? [h("button", { class: "btn g", "aria-label": "Move up", disabled: i === 0, onclick: () => move(table, data, i, -1) }, "↑"), h("button", { class: "btn g", "aria-label": "Move down", disabled: i === data.length - 1, onclick: () => move(table, data, i, 1) }, "↓")] : null,
-      h("button", { class: "btn g", onclick: () => editor(table, r) }, "Edit"), h("button", { class: "btn d", onclick: async () => { if (!confirm("Delete “" + cfg.title(r) + "”?")) return; if (await ok(sb.from(table).delete().eq("id", r.id), "Deleted")) list(table); } }, "Delete"));
+      h("button", { class: "btn g", onclick: () => editor(table, r) }, "Edit"), (canDo(SEC_OF[table], "full") ? h("button", { class: "btn d", onclick: async () => { if (!confirm("Delete “" + cfg.title(r) + "”?")) return; if (await ok(sb.from(table).delete().eq("id", r.id), "Deleted")) list(table); } }, "Delete") : null));
   }) : [h("p", { style: "color:var(--mut)" }, "Nothing here yet. Add the first one.")]));
 }
 async function move(table, rows, i, d) {
@@ -209,11 +244,11 @@ async function sections() {
   const draw = () => box.replaceChildren(...rows.map((r, i) => h("div", { class: "item", style: "flex-wrap:wrap" },
     h("b", { style: "width:26px;color:var(--mut)" }, String(i + 1)),
     h("div", { style: "flex:1;min-width:200px;display:grid;gap:6px" }, h("input", { value: r.label, "aria-label": "Section name", oninput: e => { r.label = e.target.value; } }), h("input", { value: r.blurb || "", placeholder: "Short description shown on the site", "aria-label": "Description", oninput: e => { r.blurb = e.target.value; } })),
-    h("button", { class: "btn " + (r.visible ? "on" : "off"), onclick: () => { r.visible = !r.visible; draw(); } }, r.visible ? "● Public" : "○ Private"),
+    h("select", { style: "width:auto", "aria-label": "Where it appears", onchange: e => { const v = e.target.value; r.visible = v !== "private"; r.in_hidden = v === "hidden"; } }, ...[["site", "● On the website"], ["hidden", "🔒 Hidden Room"], ["private", "○ Private"]].map(([k, n]) => h("option", { value: k, selected: k === (!r.visible ? "private" : r.in_hidden ? "hidden" : "site") }, n))),
     h("button", { class: "btn g", disabled: i === 0, "aria-label": "Move up", onclick: () => { [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); } }, "↑"), h("button", { class: "btn g", disabled: i === rows.length - 1, "aria-label": "Move down", onclick: () => { [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); } }, "↓"))));
   draw();
-  main(h("h2", null, "Sections"), h("p", { class: "hint", style: "margin-bottom:14px" }, "Choose which sections appear and in what order. A private section disappears from the website (menu, home page and its own page) and its data is hidden by the database too."), box,
-    h("button", { class: "btn", style: "margin-top:14px", onclick: async () => { const res = await Promise.all(rows.map((r, i) => sb.from("sections").update({ label: r.label, blurb: r.blurb || null, visible: r.visible, sort_order: i, updated_at: new Date().toISOString() }).eq("key", r.key))); if (res.some(x => x.error)) toast(res.find(x => x.error).error.message, true); else toast("Sections saved"); } }, "Save sections"));
+  main(h("h2", null, "Sections"), h("p", { class: "hint", style: "margin-bottom:14px" }, "Choose where each section appears and in what order: on the website, inside the Hidden Room (visible only after the password), or private (hidden everywhere). The database enforces this, not just the page."), box,
+    h("button", { class: "btn", style: "margin-top:14px", onclick: async () => { const res = await Promise.all(rows.map((r, i) => sb.from("sections").update({ label: r.label, blurb: r.blurb || null, visible: r.visible, in_hidden: !!r.in_hidden, sort_order: i, updated_at: new Date().toISOString() }).eq("key", r.key))); if (res.some(x => x.error)) toast(res.find(x => x.error).error.message, true); else toast("Sections saved"); } }, "Save sections"));
 }
 
 async function hero() {
@@ -485,8 +520,8 @@ const MENU = [["dashboard", "Dashboard", dashboard], ["sections", "Sections (ord
   ["messages", "Messages", messages], ["visits", "Visitors", visits], ["media", "Media", media], ["security", "Security & 2-step login", security], ["settings", "Settings", settings]];
 function searchBox(nav) {
   const inp = h("input", { type: "search", placeholder: "Search the panel…", "aria-label": "Search the panel", style: "margin-bottom:8px" }), res = h("div", { class: "sres" }); let tm;
-  const pages = () => MENU.filter(m => m[0] !== "-").map(m => ({ label: m[1], hint: "Page", go: () => { const a = nav.querySelector("[data-id='" + m[0] + "']"); if (a) a.click(); } }));
-  const keys = () => CFG.textKeys.map(t => ({ label: t.label, hint: "Text & fonts · " + t.group, go: () => { window.__tk = t.key; const a = nav.querySelector("[data-id='styles']"); if (a) a.click(); } }));
+  const pages = () => (typeof menuFor === "function" ? menuFor() : MENU).filter(m => m[0] !== "-").map(m => ({ label: m[1], hint: "Page", go: () => { const a = nav.querySelector("[data-id='" + m[0] + "']"); if (a) a.click(); } }));
+  const keys = () => (ACCESS.role !== "owner" ? [] : CFG.textKeys).map(t => ({ label: t.label, hint: "Text & fonts · " + t.group, go: () => { window.__tk = t.key; const a = nav.querySelector("[data-id='styles']"); if (a) a.click(); } }));
   const show = arr => res.replaceChildren(...(arr.length ? arr.slice(0, 14).map(x => h("button", { class: "sr1", onclick: () => { inp.value = ""; res.replaceChildren(); x.go(); } }, h("b", null, x.label), h("small", null, x.hint))) : [h("small", { style: "padding:6px 10px;color:var(--mut)" }, "No match")]));
   inp.oninput = () => {
     clearTimeout(tm); const v = inp.value.trim().toLowerCase(); if (!v) { res.replaceChildren(); return; }
@@ -504,7 +539,7 @@ let mainEl;
 function main(...k) { mainEl.replaceChildren(...k); window.scrollTo(0, 0); }
 function app() {
   mainEl = h("main"); const nav = h("aside", null, h("b", null, "AL MUBIN · ADMIN")); nav.append(searchBox(nav));
-  MENU.forEach(m => { if (m[0] === "-") { nav.append(h("hr")); return; } const [id, l, fn] = m; const a = h("a", { tabindex: 0, "data-id": id, onclick: () => { nav.querySelectorAll("a").forEach(x => x.classList.toggle("on", x === a)); Promise.resolve().then(fn).catch(e => { console.error(e); main(h("h2", null, l), h("p", null, "Something went wrong: " + (e.message || e))); }); }, onkeydown: e => { if (e.key === "Enter") a.click(); } }, l); nav.append(a); });
+  (typeof menuFor === "function" ? menuFor() : MENU).forEach(m => { if (m[0] === "-") { nav.append(h("hr")); return; } const [id, l, fn] = m; const a = h("a", { tabindex: 0, "data-id": id, onclick: () => { nav.querySelectorAll("a").forEach(x => x.classList.toggle("on", x === a)); Promise.resolve().then(fn).catch(e => { console.error(e); main(h("h2", null, l), h("p", null, "Something went wrong: " + (e.message || e))); }); }, onkeydown: e => { if (e.key === "Enter") a.click(); } }, l); nav.append(a); });
   nav.append(h("a", { href: "index.html", target: "_blank", style: "margin-top:14px" }, "View site ↗"));
   root.replaceChildren(h("div", { class: "app" }, nav, mainEl)); nav.querySelector("a").click();
 }

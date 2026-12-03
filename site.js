@@ -1,5 +1,19 @@
 "use strict";
-const CFG = window.CFG, sb = supabase.createClient(CFG.url, CFG.key);
+const CFG = window.CFG, rawSb = supabase.createClient(CFG.url, CFG.key);
+/* sections placed inside the Hidden Room are rendered from data the room received after the password check */
+const HIDDEN = { on: false, unlocked: false, data: {}, items: [] };
+function fakeFrom(tbl) {
+  let rows = (HIDDEN.data[tbl] || []).slice(), single = false;
+  const q = new Proxy({}, { get: (o, k) => {
+    if (k === "then") return (res, rej) => Promise.resolve({ data: single ? (rows[0] || null) : rows, error: null }).then(res, rej);
+    if (k === "eq") return (f, v) => { rows = rows.filter(r => r[f] === v); return q; };
+    if (k === "maybeSingle" || k === "single") return () => { single = true; return q; };
+    if (k === "limit") return n => { rows = rows.slice(0, n); return q; };
+    return () => q;
+  } });
+  return q;
+}
+const sb = new Proxy(rawSb, { get(t, k) { if (k === "from") return tbl => (HIDDEN.on && HIDDEN.data[tbl] !== undefined) ? fakeFrom(tbl) : t.from(tbl); const v = t[k]; return typeof v === "function" ? v.bind(t) : v; } });
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const reduce = matchMedia("(prefers-reduced-motion:reduce)").matches;
 const dev = () => innerWidth < 761 ? "mobile" : innerWidth < 1101 ? "tablet" : "desktop";
@@ -24,9 +38,9 @@ const enc = encodeURIComponent;
 const paras = t => String(t || "").split(/\n{2,}/).map(p => p.trim()).filter(Boolean).map(p => h("p", null, p));
 const q = async p => { const { data, error } = await p; if (error) throw error; return data; };
 const J = a => Array.isArray(a) ? a : [];
-const S = { sections: [], styles: {}, brand: {}, hero: {}, contact: {}, guest: {}, ui: {}, footer: null, anim: {}, cursor: {}, intro: {}, audio: {}, notfound: {} };
+const S = { sections: [], styles: {}, brand: {}, hero: {}, contact: {}, guest: {}, ui: {}, footer: null, anim: {}, cursor: {}, intro: {}, audio: {}, notfound: {}, timeline: {}, hiddenroom: {}, design: "editorial" };
 const sec = k => S.sections.find(s => s.key === k) || { key: k, label: k, blurb: "" };
-const vis = () => S.sections.filter(s => s.visible).sort((a, b) => a.sort_order - b.sort_order);
+const vis = () => S.sections.filter(s => s.visible && !s.in_hidden).sort((a, b) => a.sort_order - b.sort_order);
 const titleOf = k => (CFG.sections.find(s => s.key === k) || {}).title || k;
 const failBox = () => h("div", { class: "err" }, "Couldn’t load this part. ", h("br"), h("button", { onclick: () => route() }, "Try again"));
 const empty = t => h("p", { class: "empty" }, t);
@@ -113,8 +127,7 @@ function loadFonts() {
 }
 function applyUI() {
   const u = S.ui || {}, r = document.documentElement.style, n = (v, d) => (typeof v === "number" && v >= 0 && v <= 80) ? v : d;
-  const th = ["editorial", "noir", "sand"].includes(u.theme) ? u.theme : "editorial"; document.documentElement.dataset.theme = th;
-  if (th === "sand") document.head.append(h("link", { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;700;800&display=swap" }));
+  const des = ["editorial", "bento", "cinema"].includes(u.design) ? u.design : (u.theme === "noir" ? "cinema" : "editorial"); S.design = des; document.documentElement.dataset.design = des;
   r.setProperty("--r-img", n(u.r_img, 12) + "px"); r.setProperty("--r-card", n(u.r_card, 10) + "px"); r.setProperty("--r-about", n(u.r_about, 28) + "px");
 }
 
@@ -326,7 +339,7 @@ const PREVIEW = {
   async about(b) {
     const p = await q(sb.from("profile").select("name,headline,bio,photo_url").eq("id", 1).maybeSingle()); if (!p) { b.replaceChildren(empty("Coming soon.")); return; }
     const bio = p.bio || "", cut = bio.length > 380;
-    b.replaceChildren(h("div", { class: "abt" }, h("div", { class: "abphoto drop" }, pic(p.photo_url, p.name) || h("div")), h("div", { class: "abtxt" }, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(cut ? bio.slice(0, 380).trim() + "…" : bio, "about.bio"), cut && h("a", { class: "inl", href: "#/about" }, "See more…"))));
+    b.replaceChildren(h("div", { class: "abt" }, h("div", { class: "abphoto drop" }, pic(p.photo_url, p.name) || h("div")), h("div", { class: "abtxt" }, p.headline && h("p", { class: "lead", "data-te": "about.lead" }, p.headline), charReveal(cut ? bio.slice(0, 380).trim() + "…" : bio, "about.bio"), h("a", { class: "more", href: "#/about" }, "See more", h("span", { "aria-hidden": "true" }, "→")))));
   },
   async travel(b) {
     const r = await q(sb.from("travel_places").select("id,title,place,slug,visited_on,cover_url,description").order("sort_order").order("visited_on", { ascending: false }).limit(3));
@@ -363,7 +376,7 @@ function buildHome() {
   vis().forEach((s, i) => {
     const el = h("section", { class: "hs" + (S.anim.off && S.anim.off[s.key] ? " noanim" : ""), id: "s-" + s.key, "data-key": s.key },
       h("div", { class: "hs-head" }, h("div", null, h("p", { class: "kick", "data-te": "sec." + s.key + ".kick" }, String(i + 1).padStart(2, "0") + " — " + s.label.toUpperCase()), h("h2", { "data-te": "sec." + s.key + ".title" }, titleOf(s.key))), h("p", { class: "blurb", "data-te": "sec." + s.key + ".desc" }, s.blurb || "")),
-      h("div", { class: "hs-body" }), s.key === "guestbook" ? null : h("a", { class: "more", href: "#/" + s.key, "data-te": "sec." + s.key + ".more" }, "See more", h("span", { "aria-hidden": "true" }, "→")));
+      h("div", { class: "hs-body" }), s.key === "guestbook" || s.key === "about" ? null : h("a", { class: "more", href: "#/" + s.key, "data-te": "sec." + s.key + ".more" }, "See more", h("span", { "aria-hidden": "true" }, "→")));
     box.append(el); lazy.observe(el);
   });
   typo(box);
@@ -552,7 +565,7 @@ const PAGES = {
 
 /* ---------- router (never leaves a blank screen) ---------- */
 const page = $("#page"), home = $("#home"); let navTimer, lastSection = null;
-function parse() { const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean); return { name: p[0] || "", arg: p[1] ? decodeURIComponent(p[1]) : null }; }
+function parse() { const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean), d = x => { try { return decodeURIComponent(x); } catch (e) { return x; } }; return { name: p[0] || "", arg: p[1] ? d(p[1]) : null, arg2: p[2] ? d(p[2]) : null }; }
 function showHome() {
   home.style.display = ""; page.style.display = "none"; page.classList.remove("bleed"); document.title = "Al Mubin — Personal Universe";
   const t = lastSection && $("#s-" + lastSection); lastSection = null; if (t) t.scrollIntoView(); else scrollTo(0, 0); scrollHero();
@@ -567,12 +580,12 @@ function renderNotFound() {
 }
 function route() {
   page.classList.remove("bleed", "noanim"); toggleMenu(false);
-  const { name, arg } = parse();
+  const { name, arg, arg2 } = parse();
   try {
     if (badPath() || name === "__404") { renderNotFound(); return; }
     if (!name) { showHome(); return; }
     const s = S.sections.find(x => x.key === name);
-    if (!PAGES[name] || !s || !s.visible) { renderNotFound(); return; }
+    if (!PAGES[name] || !s || !s.visible || s.in_hidden) { renderNotFound(); return; }
     lastSection = name; home.style.display = "none"; page.style.display = "block"; scrollTo(0, 0);
     if (S.anim.off && S.anim.off[name]) page.classList.add("noanim");
     document.title = s.label + " — Al Mubin";
@@ -580,7 +593,7 @@ function route() {
     if (!(name === "companies" && arg)) box.append(h("a", { class: "back", href: arg ? "#/" + name : "#/", "data-te": "back.button" }, "← Previous page"));
     const body = h("div"); box.append(body);
     box.append(h("div", { class: "skel", id: "ld", style: "margin-top:20px" }));
-    Promise.resolve().then(() => PAGES[name](body, arg)).catch(e => { console.error(e); body.replaceChildren(failBox()); }).finally(() => { const l = $("#ld"); if (l) l.remove(); applyTE(page); typo(page); applyTE(page); reveal(page); });
+    Promise.resolve().then(() => PAGES[name](body, arg, arg2)).catch(e => { console.error(e); body.replaceChildren(failBox()); }).finally(() => { const l = $("#ld"); if (l) l.remove(); applyTE(page); typo(page); applyTE(page); reveal(page); });
   } catch (e) { console.error(e); page.style.display = "block"; home.style.display = "none"; page.replaceChildren(failBox()); }
 }
 function navigate() {
@@ -662,18 +675,34 @@ function initAudio() {
   document.body.append(h("div", { class: "amb" }, btn, vol));
 }
 
-/* ---------- boot ---------- */
-async function boot() {
-  try {
-    const [sr, st] = await Promise.all([sb.from("sections").select("*").order("sort_order"), sb.from("site_settings").select("key,value")]);
-    S.sections = sr.data || []; const m = Object.fromEntries((st.data || []).map(r => [r.key, r.value]));
-    S.hero = m.hero || {}; S.brand = m.brand || {}; S.styles = m.styles || {}; S.footer = m.footer || null; S.contact = m.contact || {}; S.guest = m.guest || {}; S.ui = m.ui || {};
-    S.anim = m.anim || {}; S.cursor = m.cursor || {}; S.intro = m.intro || {}; S.audio = m.audio || {}; S.notfound = m.notfound || {};
-  } catch (e) { console.error(e); }
-  if (!S.sections.length) S.sections = CFG.sections.map((s, i) => ({ key: s.key, label: s.label, blurb: "", visible: true, sort_order: i }));
-  applyUI(); applyAnim(); loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE();
-  initFX(); initCursor(); initAudio(); runIntro(); initTranslate();
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyTE(); setHeroVars(); scrollHero(); }, 120); });
-  route(); consent();
+/* ---------- boot (never leaves a blank page) ---------- */
+let BOOTED = false;
+function showLoadError() {
+  if ($("#loaderr")) return; const i = $("#intro"); if (i) i.remove(); document.documentElement.classList.remove("intro-on");
+  document.body.append(h("div", { id: "loaderr", role: "alert" }, h("b", null, "The page is having trouble loading. "), h("span", null, "Check your connection and "), h("button", { onclick: () => location.reload() }, "reload")));
 }
-boot().catch(e => { console.error(e); $("#sections").replaceChildren(failBox()); });
+addEventListener("error", () => { if (!BOOTED) showLoadError(); });
+addEventListener("unhandledrejection", () => { if (!BOOTED) setTimeout(() => { if (!BOOTED) showLoadError(); }, 1500); });
+setTimeout(() => { if (!BOOTED) showLoadError(); }, 9000);
+async function fetchState() {
+  const [sr, st] = await Promise.all([sb.from("sections").select("*").order("sort_order"), sb.from("site_settings").select("key,value")]);
+  if (sr.error || st.error) throw (sr.error || st.error);
+  const m = Object.fromEntries((st.data || []).map(r => [r.key, r.value]));
+  return { sections: sr.data || [], hero: m.hero || {}, brand: m.brand || {}, styles: m.styles || {}, footer: m.footer || null, contact: m.contact || {}, guest: m.guest || {}, ui: m.ui || {}, anim: m.anim || {}, cursor: m.cursor || {}, intro: m.intro || {}, audio: m.audio || {}, notfound: m.notfound || {}, timeline: m.timeline || {}, hiddenroom: m.hiddenroom || {} };
+}
+function buildAll() { applyUI(); applyAnim(); loadFonts(); buildNav(); buildMenu(); buildHero(); buildHome(); buildFooter(); applyTE(); }
+const site2Ready = () => new Promise(r => { let n = 0; const t = () => (window.SITE2 || n++ > 150) ? r() : setTimeout(t, 20); t(); });
+async function boot() {
+  await site2Ready();
+  let cache = null; try { cache = JSON.parse(localStorage.getItem("u_state") || "null"); } catch (e) {}
+  const fresh = fetchState().then(o => { try { localStorage.setItem("u_state", JSON.stringify(o)); } catch (e) {} return o; });
+  fresh.catch(() => {});
+  let first = null; try { first = await Promise.race([fresh, new Promise(r => setTimeout(() => r(null), cache ? 900 : 3500))]); } catch (e) { console.error(e); }
+  if (first) Object.assign(S, first); else if (cache) Object.assign(S, cache);
+  if (!S.sections.length) S.sections = CFG.sections.map((s, i) => ({ key: s.key, label: s.label, blurb: "", visible: true, in_hidden: false, sort_order: i }));
+  buildAll(); initFX(); initCursor(); initAudio(); runIntro(); initTranslate();
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => { applyTE(); setHeroVars(); scrollHero(); }, 120); });
+  route(); consent(); BOOTED = true;
+  if (!first) fresh.then(o => { if (JSON.stringify(o) !== JSON.stringify(cache)) { Object.assign(S, o); buildAll(); route(); } }).catch(() => {});
+}
+boot().catch(e => { console.error(e); showLoadError(); });
